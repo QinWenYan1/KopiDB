@@ -14,7 +14,7 @@ namespace kopidb {
 // ************************ SkipListIterator ************************
 BaseIterator &SkipListIterator::operator++() {
   // 实现SkipListIterator的++操作符
-  // ? current 是当前节点指针, forward_[0] 是最底层链表的下一个节点
+  // current 是当前节点指针, forward_[0] 是最底层链表的下一个节点
 
   if (current) {
     // 沿着第0层前进一步
@@ -25,7 +25,7 @@ BaseIterator &SkipListIterator::operator++() {
 
 bool SkipListIterator::operator==(const BaseIterator &other) const {
   // 实现SkipListIterator的==操作符
-  // ? 需要先通过 get_type() 判断类型再做 dynamic_cast
+  // 需要先通过 get_type() 判断类型再做 dynamic_cast
 
   // 类型都不同，谈不上相等
   // 参数是基类引用 BaseIterator&，运行时可能是任何子类
