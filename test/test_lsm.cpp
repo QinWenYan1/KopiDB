@@ -1378,9 +1378,9 @@ TEST_F(LSMTest, DirectPutBatchEmptyInputDoesNotAllocateIdOrWriteWal) {
   ASSERT_TRUE(next->abort());
 }
 
-// 同线程有本库事务时，空批次仍可直接返回。有效批次必须整批拒绝：
-// 不能覆盖已有 key、创建新 key、追加 WAL 或消耗 ID，原事务仍可提交。
-TEST_F(LSMTest, DirectPutBatchRejectsActiveTransactionOnCallingThread) {
+// 同线程已有事务时，空批次和非法批次不消耗 ID，也不写入 WAL。
+// 合法批次使用独立的 ID，整批按输入顺序写入，原事务仍可提交自己的修改。
+TEST_F(LSMTest, DirectPutBatchCommitsIndependentlyOnSameThread) {
   LSM db(test_dir);
   db.put("existing", "old");
   auto tx = db.begin_tran(IsolationLevel::READ_OP_COMMITTED);
@@ -1391,17 +1391,53 @@ TEST_F(LSMTest, DirectPutBatchRejectsActiveTransactionOnCallingThread) {
   EXPECT_NO_THROW(db.put_batch({}));
   EXPECT_THROW(db.put_batch({{"existing", "new"}, {"bad", ""}}),
                std::invalid_argument);
-  EXPECT_THROW(db.put_batch({{"existing", "new"}, {"added", "new"}}),
-               std::logic_error);
   EXPECT_EQ(std::filesystem::file_size(wal_path), wal_size);
-  EXPECT_EQ(db.get("existing"), std::make_optional(std::string("old")));
-  EXPECT_FALSE(db.get("added").has_value());
+  EXPECT_EQ(db.get("existing"), "old");
+  EXPECT_FALSE(db.get("bad"));
+
+  db.put_batch({{"existing", "first"}, {"added", "new"}, {"existing", "last"}});
+  EXPECT_EQ(db.get("existing"), "last");
+  EXPECT_EQ(db.get("added"), "new");
+  EXPECT_FALSE(db.get("mine"));
+  EXPECT_EQ(tx->get("mine"), "pending");
+
+  // 只解码本批追加的日志，重复 key 的两次写入都应保留。
+  const auto batch_id = tx->tranc_id_ + 1;
+  auto file = FileObj::open(wal_path, false);
+  ASSERT_GT(file.size(), wal_size);
+  const std::vector<Record> expected{
+      Record::createRecord(batch_id),
+      Record::putRecord(batch_id, "existing", "first"),
+      Record::putRecord(batch_id, "added", "new"),
+      Record::putRecord(batch_id, "existing", "last"),
+      Record::commitRecord(batch_id)};
+  EXPECT_EQ(Record::decode(file.read_to_slice(wal_size, file.size() - wal_size)),
+            expected);
 
   ASSERT_TRUE(tx->commit());
-  EXPECT_EQ(db.get("mine"), std::make_optional(std::string("pending")));
+  EXPECT_EQ(db.get("mine"), "pending");
   auto next = db.begin_tran(IsolationLevel::READ_OP_COMMITTED);
-  EXPECT_EQ(next->tranc_id_, tx->tranc_id_ + 1);
+  EXPECT_EQ(next->tranc_id_, batch_id + 1);
   EXPECT_TRUE(next->abort());
+}
+
+// 显式事务回滚只撤销自己的暂存修改。普通批次写入同名 key 和其他 key 的
+// 结果都应保留，关闭再打开数据库后也能读到。
+TEST_F(LSMTest, DirectPutBatchSurvivesSameThreadTransactionAbort) {
+  {
+    LSM db(test_dir);
+    auto tx = db.begin_tran(IsolationLevel::REPEATABLE_READ);
+    tx->put("k", "pending");
+    db.put_batch({{"k", "independent"}, {"other", "saved"}});
+    EXPECT_EQ(tx->get("k"), "pending");
+    EXPECT_EQ(db.get("k"), "independent");
+    ASSERT_TRUE(tx->abort());
+    EXPECT_EQ(db.get("k"), "independent");
+    EXPECT_EQ(db.get("other"), "saved");
+  }
+  LSM reopened(test_dir);
+  EXPECT_EQ(reopened.get("k"), "independent");
+  EXPECT_EQ(reopened.get("other"), "saved");
 }
 
 // 目的：批次后部出现空 key 或空 value 时，整批在分配 ID／写日志之前被拒绝。
