@@ -1252,27 +1252,70 @@ TEST_F(LSMTest, DirectPutOversizedRecordCancelsIdWithoutBlockingCheckpoint) {
   EXPECT_EQ(saved.getNextTransactionId(), 4u);
 }
 
-// 同一线程已经有本库的活动事务时，拒绝普通写；事务值、WAL 和下一个 ID 均不受影响。
-TEST_F(LSMTest, DirectPutRejectsActiveTransactionOnCallingThread) {
+// 同一线程先用 tx 暂存一条记录，再用 db 独立写入另一条。
+// db 的写入应有自己的 ID 和完整日志，回滚 tx 后只留下 db 写入的值。
+TEST_F(LSMTest, DirectPutSurvivesSameThreadTransactionAbort) {
+  {
+    LSM db(test_dir);
+    auto tx = db.begin_tran(IsolationLevel::READ_OP_COMMITTED);
+    tx->put("key", "pending");
+    db.put("other", "independent");
+
+    EXPECT_FALSE(db.get("key"));
+    EXPECT_EQ(tx->get("key"), "pending");
+    EXPECT_EQ(db.get("other"), "independent");
+    const auto direct_id = tx->tranc_id_ + 1;
+    auto file = FileObj::open(test_dir + "/wal.0", false);
+    const std::vector<Record> expected = {
+        Record::createRecord(direct_id),
+        Record::putRecord(direct_id, "other", "independent"),
+        Record::commitRecord(direct_id)};
+    EXPECT_EQ(Record::decode(file.read_to_slice(0, file.size())), expected);
+
+    ASSERT_TRUE(tx->abort());
+    EXPECT_FALSE(db.get("key"));
+    EXPECT_EQ(db.get("other"), "independent");
+    auto next = db.begin_tran(IsolationLevel::READ_OP_COMMITTED);
+    EXPECT_EQ(next->tranc_id_, direct_id + 1);
+    ASSERT_TRUE(next->abort());
+  }
+  LSM reopened(test_dir);
+  EXPECT_FALSE(reopened.get("key"));
+  EXPECT_EQ(reopened.get("other"), "independent");
+}
+
+// 两次写入命中同一个 key 时，普通写先成功。旧事务提交时应整笔失败，
+// 另一条没有冲突的暂存记录也不能生效，重开后结果仍相同。
+TEST_F(LSMTest, DirectPutConflictsWithOlderStagedWriteOnSameThread) {
+  {
+    LSM db(test_dir);
+    auto tx = db.begin_tran(IsolationLevel::READ_OP_COMMITTED);
+    tx->put("k", "A");
+    tx->put("extra", "pending");
+    db.put("k", "B");
+    EXPECT_EQ(tx->get("k"), "A");
+    EXPECT_EQ(db.get("k"), "B");
+    EXPECT_FALSE(tx->commit());
+    EXPECT_EQ(db.get("k"), "B");
+    EXPECT_FALSE(db.get("extra"));
+  }
+  LSM reopened(test_dir);
+  EXPECT_EQ(reopened.get("k"), "B");
+  EXPECT_FALSE(reopened.get("extra"));
+}
+
+// 读未提交事务即使较晚调用 put，仍沿用开始时的 ID。
+// 普通写的版本号更大，所以两个版本都可见时读到 B。
+TEST_F(LSMTest, DirectPutKeepsNewerVersionThanEarlierReadUncommittedTransaction) {
   LSM db(test_dir);
-  auto tx = db.begin_tran(IsolationLevel::READ_OP_COMMITTED);
-  tx->put("key", "pending");
-  const auto wal_path = test_dir + "/wal.0";
-  const auto wal_size = std::filesystem::file_size(wal_path);
-
-  EXPECT_THROW(db.put("other", "unexpected"), std::logic_error);
-  EXPECT_EQ(std::filesystem::file_size(wal_path), wal_size);
-  EXPECT_FALSE(db.get("other").has_value());
-  EXPECT_EQ(tx->get("key"), std::make_optional(std::string("pending")));
+  auto tx = db.begin_tran(IsolationLevel::READ_UNOP_COMMITTED);
+  db.put("k", "B");
+  tx->put("k", "A");
+  EXPECT_EQ(tx->get("k"), "B");
   ASSERT_TRUE(tx->commit());
-  EXPECT_EQ(db.get("key"), std::make_optional(std::string("pending")));
-
-  // 保留已结束的句柄也能普通写。被拒的写未消耗 ID，所以只隔一笔普通写。
-  db.put("other", "allowed");
-  EXPECT_EQ(db.get("other"), std::make_optional(std::string("allowed")));
-  auto next = db.begin_tran(IsolationLevel::READ_OP_COMMITTED);
-  EXPECT_EQ(next->tranc_id_, tx->tranc_id_ + 2);
-  EXPECT_TRUE(next->abort());
+  EXPECT_EQ(db.get("k"), "B");
+  auto history = db.begin(tx->tranc_id_);
+  expect_mvcc_records(history, {{"k", "A", tx->tranc_id_}});
 }
 
 // 目的：普通 put 与显式事务共用 ID 分配器，重复覆盖保留正确的最新版本和历史版本。
