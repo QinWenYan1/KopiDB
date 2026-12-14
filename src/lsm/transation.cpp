@@ -1161,17 +1161,14 @@ void TranManager::add_ready_to_flush_tranc_id(uint64_t tranc_id,
     throw;
   }
 
-  // 3. 两处登记都成功后，这个事务才不再属于“正在执行的事务”
-  // 移除的是管理器持有的 shared_ptr；用户仍持有句柄时，上下文继续有效
-  auto finished = activeTrans_.find(tranc_id);
-  if (finished != activeTrans_.end()) {
-    // 两个 DB 可能分配相同的 ID。只有结束的是当前线程记录的那个
-    // 上下文，才释放这个线程开启下一笔事务的名额
-    if (thread_transaction_.lock() == finished->second)
-      thread_transaction_.reset();
-
-    activeTrans_.erase(finished);
-  }
+  // 3. 结束状态登记成功后，从活跃事务表中移除当前事务。
+  //
+  // 同一线程可以同时持有多笔事务，因此只根据事务 ID
+  // 移除已经结束的这一笔，其他活跃事务不受影响。
+  //
+  // 普通写入没有创建事务上下文，activeTrans_ 中没有对应记录，
+  // 此时 erase 返回 0，不会抛出异常。
+  activeTrans_.erase(tranc_id);
 }
 
 // Lab 5.2 更新持久化的事务状态信息

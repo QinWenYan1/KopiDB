@@ -4,7 +4,7 @@
 
 **目标**　允许一个线程同时持有多笔独立的显式事务，期间也可以直接写入同一个 DB。调用哪个对象决定操作归属。C++ 和 Python 提供读未提交、读已提交、可重复读三个隔离级别，移除实验性的 `SERIALIZABLE`。
 
-**当前步骤**　阶段①已完成，当前为 2.1 `TranManager::new_tranc()`，同库与跨库用例已更新，等待引擎修改后复验。用户逐函数写入引擎代码，助手负责相关测试、绑定、验证和文档。旧计划在 0/21 时暂缓，本轮按下面 13 项独立计数。[现状与原方案](STATE.md#当前进度)
+**当前步骤**　阶段①及 2.1 已验收。当前为 2.2，清理 `add_ready_to_flush_tranc_id()` 中对 `thread_transaction_` 的引用和头文件中的成员。用户逐函数写入引擎代码，助手负责相关测试、绑定、验证和文档。旧计划在 0/21 时暂缓，本轮按下面 13 项独立计数。[现状与原方案](STATE.md#当前进度)
 
 **预期行为**　同一线程开启 `tx1` 和 `tx2`，用两个事务和一次 `db.put()` 分别写入三个不同的 key。若 `tx1->abort()`、`tx2->commit()` 成功，重开后只能读到第二笔事务和普通写的值。每笔事务由创建线程显式结束。同一个句柄的副本共享同一笔事务。普通批量写入仍按批次分配 ID。
 
@@ -33,11 +33,11 @@
 
 ### ② 同线程多笔事务
 
-- [ ] **2.1** [TranManager::new_tranc()](../src/lsm/transation.cpp#L1267) 去掉第二笔事务的拒绝和线程槽赋值。每次创建独立上下文，仍由 `activeTrans_` 按 ID 管理。
+- [x] **2.1** [TranManager::new_tranc()](../src/lsm/transation.cpp#L1267) 去掉第二笔事务的拒绝和线程槽赋值。每次创建独立上下文，仍由 `activeTrans_` 按 ID 管理。
 - [ ] **2.2** [TranManager::add_ready_to_flush_tranc_id()](../src/lsm/transation.cpp#L1164) 只移除对应活跃事务，保留回滚名单、刷盘登记与异常保护。移除 [thread_transaction_](../include/lsm/transaction.h#L187) 及其清理逻辑。
 
 - 迁移[同库](../test/test_lsm.cpp#L2696)与[跨库](../test/test_lsm.cpp#L2726)两个用例，允许同一线程交错使用独立事务。同库 ID 唯一，跨库相同数字 ID 互不干扰。分别验证先结束较早和较晚的事务。
-- 同库先存入 `k=old`。A 用读未提交写入 `k=new`，B 结束后 A 仍在[活跃表](../src/lsm/transation.cpp#L1131)中。此时用读已提交查询应得到 `old`，[清空数据库](../src/lsm/transation.cpp#L762)仍须拒绝。所有事务结束后才允许清空。保留[创建线程检查](../src/lsm/transation.cpp#L257)、句柄共享规则和已有并发用例。
+- [同库交错结束](../test/test_lsm.cpp#L2748)用例先存入 `k=old`。A 用读未提交写入 `k=new`，B 结束后 A 仍在[活跃表](../src/lsm/transation.cpp#L1131)中。此时用读已提交查询应得到 `old`，[清空数据库](../src/lsm/transation.cpp#L762)仍须拒绝。所有事务结束后才允许清空。保留[创建线程检查](../src/lsm/transation.cpp#L257)、句柄共享规则和已有并发用例。
 - 本阶段就从当前源码重建 Python 扩展，原样运行 [test_transaction_write_conflict](../sdk/test_sdk.py#L208)。确认第二笔能创建，较新的事务先提交成功，较早的事务因同 key 冲突整笔失败。修改前的失败见 [A24](AUDIT.md#a24)。
 
 ### ③ 移除实验级别
@@ -49,7 +49,7 @@
 - [ ] **3.3** [isolation_level_to_string()](../src/lsm/transation.cpp#L23) 和 [IsolationLevel](../include/lsm/transaction.h#L21) 删除实验项，保留其余级别的名称与值。清理事务和引擎头文件、源文件中的实验性注释及无用依赖。
 - [ ] **3.4** [bind_IsolationLevel()](../sdk/kopidb_pybind.cpp#L66) 和 [Python 类型声明](../sdk/kopidb/kopidb/core/__init__.pyi#L9) 同步删除实验入口，验证三个级别、既有拼写别名和 `get_isolation_level()`。
 
-基线中有 38 个 C++ 测试函数引用实验枚举（LSM 29 个，WAL 9 个）。35 个共用场景保留其余级别的断言，另 3 个单独核对实验读集的预期及可保留的覆盖。[LSM 读集用例](../test/test_lsm.cpp#L4176) · [回滚过滤用例](../test/test_lsm.cpp#L6085) · [WAL 用例](../test/test_wal.cpp#L2070) · [Python 枚举用例](../sdk/test_sdk.py#L244)
+基线中有 38 个 C++ 测试函数引用实验枚举（LSM 29 个，WAL 9 个）。35 个共用场景保留其余级别的断言，另 3 个单独核对实验读集的预期及可保留的覆盖。[LSM 读集用例](../test/test_lsm.cpp#L4201) · [回滚过滤用例](../test/test_lsm.cpp#L6110) · [WAL 用例](../test/test_wal.cpp#L2070) · [Python 枚举用例](../sdk/test_sdk.py#L244)
 
 ### ④ 文档与回归
 
@@ -60,7 +60,9 @@
 
 ## 验证记录
 
-2026-12-14 步骤 2.1 预检。迁移同线程同库和跨库两项测试后，当前源码通过 36/38，两项新预期都在第二次 `begin_tran()` 时被拒绝。在临时副本仅去掉 `new_tranc()` 的单事务检查和线程槽赋值后通过 38/38。实际引擎及 Python 扩展待复验。
+2026-12-14 步骤 2.2 预检。新增[较晚事务先结束](../test/test_lsm.cpp#L2748)用例，确认其余活跃事务继续受到读已提交过滤与清库保护。当前源码和临时副本分别通过 39/39 项 C++ 定向测试。临时副本删除线程成员并以 `activeTrans_.erase(tranc_id)` 清理指定 ID，仓库中的清理待验收。
+
+2026-12-14 步骤 2.1 已验收。使用 `edabcf6` 源码重新构建，38/38 项 C++ 定向测试通过，覆盖同线程多事务、跨库、独立写、线程归属和事务创建。同步重建 CPython 3.13 扩展，Python 测试通过 16/16，含原样运行的 `test_transaction_write_conflict`。[A24](AUDIT.md#a24) 已解决。
 
 2026-12-14 步骤 1.5 已验收，阶段①完成。`fdde5f3` 中已无 `require_direct_write_allowed` 的声明、定义或调用。在独立临时目录重新构建后，阶段①原有定向用例通过 38/38，覆盖 25 项普通写入与删除、6 项创建线程检查，以及活跃事务保护、句柄和事务创建。
 

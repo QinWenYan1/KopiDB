@@ -2743,6 +2743,31 @@ TEST_F(LSMTest, BeginTranAllowsSameIdInDifferentDatabasesOnSameThread) {
   EXPECT_TRUE(next->commit());
 }
 
+// 同一线程先开 A，再开 B。B 先提交时，管理器必须只移除 B。
+// 如果误删了 A，clear 会提前成功，读已提交的查询也会看到 A 的未提交值。
+TEST_F(LSMTest, BeginTranFinishingNewerTransactionKeepsOlderWriterActive) {
+  LSM db(test_dir);
+  db.put("k", "old");
+  auto writer = db.begin_tran(IsolationLevel::READ_UNOP_COMMITTED);
+  writer->put("k", "new");
+  auto newer = db.begin_tran(IsolationLevel::READ_OP_COMMITTED);
+  newer->put("other", "committed");
+  ASSERT_TRUE(newer->commit());
+
+  // 此时只有 writer 还活跃。普通读能看到它的写入，读已提交只能看到旧值。
+  ASSERT_THROW(db.clear(), std::logic_error);
+  EXPECT_EQ(db.get("k"), "new");
+  auto reader = db.begin_tran(IsolationLevel::READ_OP_COMMITTED);
+  EXPECT_EQ(reader->get("k"), "old");
+  EXPECT_EQ(reader->get("other"), "committed");
+
+  ASSERT_TRUE(writer->commit());
+  EXPECT_EQ(reader->get("k"), "new");
+  ASSERT_THROW(db.clear(), std::logic_error);
+  ASSERT_TRUE(reader->abort());
+  EXPECT_NO_THROW(db.clear());
+}
+
 // 目的：new_tranc 创建具有独立 ID 的上下文，并将它们登记为活跃事务。
 // 场景：同一线程依次创建不同隔离级别的事务。通过弱引用验证，管理器在活跃期间
 //       持有上下文，结束登记或管理器析构后可正常释放。
