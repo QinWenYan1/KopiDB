@@ -1335,9 +1335,6 @@ void LSM::remove(const std::string &key) {
   if (key.empty())
     throw std::invalid_argument("LSM::remove: key must not be empty");
 
-  // 参数已验证；在分配 ID 和写 WAL 前，拒绝本线程对同一库的独立删除。
-  tran_manager_->require_direct_write_allowed(__func__);
-
   // 2. 一次普通删除使用一个独立的新版本号
   // 日志由 CREATE、DELETE、COMMIT 三条记录组成
   // 先预留容量，再分配 ID

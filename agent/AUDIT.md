@@ -564,6 +564,6 @@ A19 验收结果（2026-11-19）：改为固定四段边界，3份真实SST×4se
 
 ### A24 Python 的写冲突测试在创建第二笔事务时提前退出
 
-2026-12-14 在 `c934bf1` 源码重建的 CPython 3.13 扩展上复现。[Python 用例](../sdk/test_sdk.py#L208)要在同一线程创建两笔读已提交事务，再让新版先提交。第二次 `begin_tran()` 触发 [new_tranc() 的限制](../src/lsm/transation.cpp#L1287)，抛出 `RuntimeError: TranManager::new_tranc: this thread already has active transaction 1`。此时尚未执行任何写入或提交。[C++ 用例](../test/test_lsm.cpp#L2616)明确要求拒绝第二笔，两个测试对入口的预期不同。
+2026-12-14 在 `c934bf1` 源码重建的 CPython 3.13 扩展上复现。[Python 用例](../sdk/test_sdk.py#L208)要在同一线程创建两笔读已提交事务，再让新版先提交。第二次 `begin_tran()` 触发 [new_tranc() 的限制](../src/lsm/transation.cpp#L1287)，抛出 `RuntimeError: TranManager::new_tranc: this thread already has active transaction 1`。此时尚未执行任何写入或提交。[C++ 用例](../test/test_lsm.cpp#L2663)明确要求拒绝第二笔，两个测试对入口的预期不同。
 
 对照实验中，另一线程创建并提交第二笔事务，第一笔随后提交返回 `false`。重开后同名 key 保留新值，旧事务暂存的另一个 key 不存在。该失败没有证明写冲突判断出错。随[阶段②](PLAN.md)迁移 C++ 的单事务限制用例，保留 Python 冲突断言，使用新构建的扩展复测。此前发布的包未在本次测试中使用。

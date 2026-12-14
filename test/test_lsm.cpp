@@ -1536,23 +1536,70 @@ TEST_F(LSMTest, DirectPutBatchLateOversizedRecordCancelsWholeBatch) {
   EXPECT_EQ(saved.getNextTransactionId(), 4u);
 }
 
-// 同一线程用事务句柄删除应成功；对本库独立删除（单键或整批）应在写墓碑、
-// 追加 WAL 和分配 ID 前抛错。每种删除操作使用不同的 key，分别检查副作用。
-TEST_F(LSMTest, DirectRemoveAndRemoveBatchRejectActiveTransactionOnCallingThread) {
+// 同一线程分别用 tx 和 db 删除不同的 key。回滚 tx 后，只有 tx 删除的
+// 数据恢复可见，db 删除的 key 在重开数据库后也应保持删除状态。
+TEST_F(LSMTest, DirectRemoveSurvivesSameThreadTransactionAbort) {
+  {
+    LSM db(test_dir);
+    db.put_batch({{"single", "old"}, {"owned", "old"}});
+    auto tx = db.begin_tran(IsolationLevel::READ_UNOP_COMMITTED);
+    tx->remove("owned");
+    EXPECT_FALSE(db.get("owned"));
+
+    const auto wal_path = test_dir + "/wal.0";
+    const auto before = std::filesystem::file_size(wal_path);
+    EXPECT_THROW(db.remove(""), std::invalid_argument);
+    EXPECT_EQ(std::filesystem::file_size(wal_path), before);
+    db.remove("single");
+    EXPECT_FALSE(db.get("single"));
+
+    // 空 key 不消耗 ID。普通删除使用下一个 ID，独立写出完整的删除日志。
+    const auto id = tx->tranc_id_ + 1;
+    auto file = FileObj::open(wal_path, false);
+    ASSERT_GT(file.size(), before);
+    const std::vector<Record> expected{
+        Record::createRecord(id), Record::deleteRecord(id, "single"),
+        Record::commitRecord(id)};
+    EXPECT_EQ(Record::decode(file.read_to_slice(before, file.size() - before)),
+              expected);
+
+    ASSERT_TRUE(tx->abort());
+    EXPECT_EQ(db.get("owned"), "old");
+    EXPECT_FALSE(db.get("single"));
+  }
+  LSM reopened(test_dir);
+  EXPECT_EQ(reopened.get("owned"), "old");
+  EXPECT_FALSE(reopened.get("single"));
+}
+
+// 普通删除生成的新墓碑也参与写冲突检查。旧事务不能把已删除的 key
+// 重新写回来，暂存的其他修改也不能生效。
+TEST_F(LSMTest, DirectRemoveConflictsWithOlderStagedWriteOnSameThread) {
   LSM db(test_dir);
-  db.put_batch({{"single", "old"}, {"a", "old"}, {"b", "old"}, {"owned", "old"}});
+  db.put("k", "old");
+  auto tx = db.begin_tran(IsolationLevel::READ_OP_COMMITTED);
+  tx->put("k", "pending");
+  tx->put("extra", "pending");
+  db.remove("k");
+  EXPECT_FALSE(tx->commit());
+  EXPECT_FALSE(db.get("k"));
+  EXPECT_FALSE(db.get("extra"));
+}
+
+// 批量删除的入口限制单独验证，拒绝时已有数据、WAL 和 ID 均保持不变。
+TEST_F(LSMTest, DirectRemoveBatchRejectsActiveTransactionOnCallingThread) {
+  LSM db(test_dir);
+  db.put_batch({{"a", "old"}, {"b", "old"}, {"owned", "old"}});
   auto tx = db.begin_tran(IsolationLevel::READ_UNOP_COMMITTED);
   tx->remove("owned");
   const auto wal_path = test_dir + "/wal.0";
   const auto wal_size = std::filesystem::file_size(wal_path);
 
   EXPECT_NO_THROW(db.remove_batch({}));
-  EXPECT_THROW(db.remove(""), std::invalid_argument);
   EXPECT_THROW(db.remove_batch({"a", ""}), std::invalid_argument);
-  EXPECT_THROW(db.remove("single"), std::logic_error);
   EXPECT_THROW(db.remove_batch({"a", "b"}), std::logic_error);
   EXPECT_EQ(std::filesystem::file_size(wal_path), wal_size);
-  for (const auto *key : {"single", "a", "b"}) {
+  for (const auto *key : {"a", "b"}) {
     EXPECT_EQ(db.get(key), std::make_optional(std::string("old"))) << key;
   }
 
