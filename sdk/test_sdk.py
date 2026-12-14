@@ -249,12 +249,15 @@ class DatabaseTest(unittest.TestCase):
             (levels.READ_COMMITTED, levels.READ_COMMITTED),
             (levels.READ_OP_COMMITTED, levels.READ_COMMITTED),
             (levels.REPEATABLE_READ, levels.REPEATABLE_READ),
-            (levels.SERIALIZABLE, levels.SERIALIZABLE),
         ]:
             with self.subTest(level=spelling):
                 tx = self.db.begin_tran(isolation_level=spelling)
                 self.assertEqual(tx.get_isolation_level(), expected)
                 self.assertTrue(tx.abort())
+
+        # 旧配置中的编号 3 不能悄悄创建一笔可重复读事务。
+        with self.assertRaises(ValueError):
+            self.db.begin_tran(levels(3))
 
 
 if __name__ == "__main__":

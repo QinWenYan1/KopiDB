@@ -2816,6 +2816,23 @@ TEST_F(LSMTest, NewTransactionRegistersContexts) {
   EXPECT_TRUE(second_observer.expired());
 }
 
+// 旧版的隔离级别编号 3 和未知编号都必须被拒绝。
+// 失败后创建的第一笔合法事务仍应拿到 ID 1，且没有遗留的活跃事务阻止清库。
+TEST_F(LSMTest, BeginTranRejectsUnsupportedLevelsBeforeAllocatingId) {
+  LSM db(test_dir);
+  for (int raw : {3, -1, 4}) {
+    SCOPED_TRACE(raw);
+    EXPECT_THROW(db.begin_tran(static_cast<IsolationLevel>(raw)),
+                 std::invalid_argument);
+  }
+
+  auto tx = db.begin_tran(IsolationLevel::REPEATABLE_READ);
+  EXPECT_EQ(tx->tranc_id_, 1u);
+  EXPECT_EQ(tx->get_isolation_level(), IsolationLevel::REPEATABLE_READ);
+  ASSERT_TRUE(tx->abort());
+  EXPECT_NO_THROW(db.clear());
+}
+
 // 目的：缺少引擎时立即报告初始化错误，不返回无法使用的事务句柄。
 // 场景：首次创建失败，绑定引擎后重试；失败的调用不应提前分配 ID。
 TEST_F(LSMTest, NewTransactionRequiresEngine) {
@@ -2985,7 +3002,7 @@ TEST_F(LSMTest, TranContextPutRejectsFinishedTransactions) {
   }
 }
 
-// 目的：四种级别的 put 都在追加记录、改变暂存表、WAL 或引擎数据之前拒绝空参数。
+// 目的：三个级别的 put 都在追加记录、改变暂存表、WAL 或引擎数据之前拒绝空参数。
 // 已有合法修改不能被错误调用清掉；拒绝之后仍可继续合法写入并正常提交。
 TEST_F(LSMTest, TranContextPutRejectsEmptyArgumentsWithoutSideEffects) {
   auto engine = std::make_shared<LSMEngine>(test_dir);
@@ -3002,8 +3019,7 @@ TEST_F(LSMTest, TranContextPutRejectsEmptyArgumentsWithoutSideEffects) {
 
   for (auto level : {IsolationLevel::READ_UNOP_COMMITTED,
                      IsolationLevel::READ_OP_COMMITTED,
-                     IsolationLevel::REPEATABLE_READ,
-                     IsolationLevel::SERIALIZABLE}) {
+                     IsolationLevel::REPEATABLE_READ}) {
     SCOPED_TRACE(static_cast<int>(level));
     auto context = manager->new_tranc(level);
     const auto key = "kept-" + std::to_string(context->tranc_id_);
@@ -3059,8 +3075,7 @@ TEST_F(LSMTest, TranContextPutFinishedStatePrecedesArgumentValidation) {
 
   for (auto level : {IsolationLevel::READ_UNOP_COMMITTED,
                      IsolationLevel::READ_OP_COMMITTED,
-                     IsolationLevel::REPEATABLE_READ,
-                     IsolationLevel::SERIALIZABLE}) {
+                     IsolationLevel::REPEATABLE_READ}) {
     for (bool committed : {false, true}) {
       SCOPED_TRACE(static_cast<int>(level));
       SCOPED_TRACE(committed);
@@ -3475,7 +3490,7 @@ class EngineGetRollbackTest : public TranCommitTest {};
 // 删除测试复用组件绑定与容量配置，分别检查暂存删除和立即删除。
 class TranRemoveTest : public TranCommitTest {};
 
-// 目的：四种隔离分支都在追加 DELETE、修改暂存表、WAL 或引擎数据之前拒绝空 key。
+// 目的：三个隔离级别都在追加 DELETE、修改暂存表、WAL 或引擎数据之前拒绝空 key。
 // 错误调用保留此前合法修改，事务仍可继续删除合法 key 并提交其他修改。
 TEST_F(TranRemoveTest, RejectsEmptyKeyWithoutSideEffectsAndCanContinue) {
   const auto read_wal = [&] {
@@ -3484,8 +3499,7 @@ TEST_F(TranRemoveTest, RejectsEmptyKeyWithoutSideEffectsAndCanContinue) {
   };
   for (auto level : {IsolationLevel::READ_UNOP_COMMITTED,
                      IsolationLevel::READ_OP_COMMITTED,
-                     IsolationLevel::REPEATABLE_READ,
-                     IsolationLevel::SERIALIZABLE}) {
+                     IsolationLevel::REPEATABLE_READ}) {
     SCOPED_TRACE(static_cast<int>(level));
     auto context = manager->new_tranc(level);
     const auto suffix = std::to_string(context->tranc_id_);
@@ -3529,8 +3543,7 @@ TEST_F(TranRemoveTest, FinishedStatePrecedesEmptyKeyValidation) {
   };
   for (auto level : {IsolationLevel::READ_UNOP_COMMITTED,
                      IsolationLevel::READ_OP_COMMITTED,
-                     IsolationLevel::REPEATABLE_READ,
-                     IsolationLevel::SERIALIZABLE}) {
+                     IsolationLevel::REPEATABLE_READ}) {
     for (bool committed : {false, true}) {
       SCOPED_TRACE(static_cast<int>(level));
       SCOPED_TRACE(committed);
@@ -3969,12 +3982,12 @@ TEST_F(TranReadVisibilityTest,
   EXPECT_EQ(engine->get("k", 0, false), old);
 }
 
-// 目的：RC/RR/SERIALIZABLE 不应读取其他 RU 事务尚未提交的值或墓碑。
+// 目的：RC/RR 不应读取其他 RU 事务尚未提交的值或墓碑。
 // 场景：通过 new_tranc 创建全部事务，先提交 old，再启动 RU 写入和较晚的读事务；
 // 在 RU 取消前后都应读到 old。该测试同时捕获缓存脏值和缓存错误“不存在”的问题。
 TEST_F(TranReadVisibilityTest, RejectsDirtyValuesAndTombstonesBeforeCaching) {
   for (auto level : {IsolationLevel::READ_OP_COMMITTED,
-                     IsolationLevel::REPEATABLE_READ, IsolationLevel::SERIALIZABLE}) {
+                     IsolationLevel::REPEATABLE_READ}) {
     for (bool tombstone : {false, true}) {
       SCOPED_TRACE(static_cast<int>(level));
       SCOPED_TRACE(tombstone);
@@ -4002,7 +4015,7 @@ TEST_F(TranReadVisibilityTest, RejectsDirtyValuesAndTombstonesBeforeCaching) {
 
 // 目的：事务入口按读取者的隔离级别筛选 SST 中的未提交记录。
 // 场景：已提交旧值和有效墓碑先刷盘，RU 的更新、删除、新增、复活随后刷盘；
-//       三种严格读取的首次结果必须正确，RU 仍允许脏读，写事务回滚后都读旧结果。
+//       RC 和 RR 首次读取时都要排除未提交记录，RU 仍允许脏读，写事务回滚后都读旧结果。
 TEST_F(TranReadVisibilityTest, ContextReadsFilterUncommittedSstVersions) {
   auto base = manager->new_tranc(IsolationLevel::READ_OP_COMMITTED);
   base->put("updated", "old");
@@ -4039,7 +4052,7 @@ TEST_F(TranReadVisibilityTest, ContextReadsFilterUncommittedSstVersions) {
   };
   std::vector<std::unique_ptr<ThreadOwnedTransaction>> readers;
   for (auto level : {IsolationLevel::READ_OP_COMMITTED,
-                     IsolationLevel::REPEATABLE_READ, IsolationLevel::SERIALIZABLE}) {
+                     IsolationLevel::REPEATABLE_READ}) {
     readers.push_back(std::make_unique<ThreadOwnedTransaction>(
         [&] { return manager->new_tranc(level); }));
     SCOPED_TRACE(static_cast<int>(level));
@@ -4064,7 +4077,7 @@ TEST_F(TranReadVisibilityTest, ContextReadsFilterUncommittedSstVersions) {
   EXPECT_TRUE(dirty_reader.run([](TranContext &tx) { return tx.abort(); }));
 }
 
-// 目的：RC 在写事务提交后重查新值，RR/SERIALIZABLE 保持首次合法结果及不存在缓存。
+// 目的：RC 在写事务提交后重查新值，RR 保持首次合法结果及不存在缓存。
 // 场景：RU 写事务先创建，读事务后创建，保证其版本号本来就在读取上限内；
 //       提交前过滤它，提交后靠读缓存保持稳定，避免仅因版本上限而偶然通过。
 //       再提交一个更大 ID 的写事务，确认旧 RC 事务仍可读取后来提交的版本。
@@ -4084,7 +4097,7 @@ TEST_F(TranReadVisibilityTest, ContextCacheAndRefreshFollowIsolation) {
   };
   std::vector<std::unique_ptr<ThreadOwnedTransaction>> readers;
   for (auto level : {IsolationLevel::READ_OP_COMMITTED,
-                     IsolationLevel::REPEATABLE_READ, IsolationLevel::SERIALIZABLE}) {
+                     IsolationLevel::REPEATABLE_READ}) {
     readers.push_back(std::make_unique<ThreadOwnedTransaction>(
         [&] { return manager->new_tranc(level); }));
     readers.back()->run(check_old);
@@ -4116,7 +4129,7 @@ TEST_F(TranReadVisibilityTest, ContextCacheAndRefreshFollowIsolation) {
 }
 
 // 目的：严格读取过滤他人的未提交版本后，自身暂存修改仍优先于合法旧值与缓存。
-// 场景：RC/RR/SERIALIZABLE 先读 old，再依次 put、remove、重写同一个 key；
+// 场景：RC/RR 先读 old，再依次 put、remove、重写同一个 key；
 //       自己能读到最后一次操作，Engine 仍只有旧提交值和另一个 RU 事务的脏值。
 TEST_F(TranReadVisibilityTest, ContextOwnChangesOverrideFilteredCache) {
   auto base = manager->new_tranc(IsolationLevel::READ_OP_COMMITTED);
@@ -4130,7 +4143,7 @@ TEST_F(TranReadVisibilityTest, ContextOwnChangesOverrideFilteredCache) {
     return tx.tranc_id_;
   });
   for (auto level : {IsolationLevel::READ_OP_COMMITTED,
-                     IsolationLevel::REPEATABLE_READ, IsolationLevel::SERIALIZABLE}) {
+                     IsolationLevel::REPEATABLE_READ}) {
     SCOPED_TRACE(static_cast<int>(level));
     auto reader = manager->new_tranc(level);
     EXPECT_EQ(reader->get("k"), std::make_optional(std::string("old")));
@@ -4314,13 +4327,11 @@ TEST_F(TranCommitTest, MissingComponentsDoNotApplyWritesOrEndTransaction) {
 }
 
 // 目的：暂存型事务 commit(true) 确认日志提交，但不写数据或完成标记。
-// 三个级别分别验证完整 WAL、原内存大小与值不变、事务退出 active 且不可再次结束。
-// SERIALIZABLE 这里只验证测试开关，不代表完整串行化已实现。
+// 读已提交和可重复读都要写出完整 WAL，保持内存数据不变，并结束事务。
 TEST_F(TranCommitTest, TestFailStagedCommitWritesOnlyWal) {
   auto base = manager->new_tranc(IsolationLevel::READ_OP_COMMITTED);
   for (auto level : {IsolationLevel::READ_OP_COMMITTED,
-                     IsolationLevel::REPEATABLE_READ,
-                     IsolationLevel::SERIALIZABLE}) {
+                     IsolationLevel::REPEATABLE_READ}) {
     base->put("existing-" + std::to_string(static_cast<int>(level)), "old");
   }
   ASSERT_TRUE(base->commit());
@@ -4330,8 +4341,7 @@ TEST_F(TranCommitTest, TestFailStagedCommitWritesOnlyWal) {
   };
 
   for (auto level : {IsolationLevel::READ_OP_COMMITTED,
-                     IsolationLevel::REPEATABLE_READ,
-                     IsolationLevel::SERIALIZABLE}) {
+                     IsolationLevel::REPEATABLE_READ}) {
     SCOPED_TRACE(static_cast<int>(level));
     const auto suffix = std::to_string(static_cast<int>(level));
     const auto existing = "existing-" + suffix;
@@ -4368,8 +4378,7 @@ TEST_F(TranCommitTest, TestFailStagedCommitWritesOnlyWal) {
 // 正常关闭后重新构造 LSM，必须从保留的 WAL 恢复 PUT/DELETE，再补齐刷盘进度。
 TEST_F(LSMTest, TestFailCommitPreservesGapAndRecoversAfterRestart) {
   for (auto level : {IsolationLevel::READ_OP_COMMITTED,
-                     IsolationLevel::REPEATABLE_READ,
-                     IsolationLevel::SERIALIZABLE}) {
+                     IsolationLevel::REPEATABLE_READ}) {
     SCOPED_TRACE(static_cast<int>(level));
     const auto dir = test_dir + "/test-fail-" +
                      std::to_string(static_cast<int>(level));
@@ -4459,8 +4468,7 @@ TEST_F(TranCommitTest, TestFailDoesNotBypassWriteConflicts) {
     return file.read_to_slice(0, file.size());
   };
   for (auto level : {IsolationLevel::READ_OP_COMMITTED,
-                     IsolationLevel::REPEATABLE_READ,
-                     IsolationLevel::SERIALIZABLE}) {
+                     IsolationLevel::REPEATABLE_READ}) {
     SCOPED_TRACE(static_cast<int>(level));
     const auto suffix = std::to_string(static_cast<int>(level));
     const auto key = "conflict-" + suffix;

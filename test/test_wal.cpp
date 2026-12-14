@@ -30,8 +30,6 @@ using namespace testing;
 using namespace ::kopidb;
 using kopidb::test::ThreadOwnedTransaction;
 
-// ! SERIALIZABLE（未完整实现）：本文件涉及该级别的用例只验证现有单键行为及 WAL。
-// 日志和提交测试通过，不代表已验证范围幻读保护或完整可串行化。
 // 场景：事务上下文创建时生成开始记录，后续操作依靠同一个 ID 关联。
 // 验证记录的身份和类型，并确保没有携带属于 PUT/DELETE 的 key/value。
 // 本组只检查 Record，不创建尚未完成的 WAL 对象。
@@ -1724,8 +1722,7 @@ TEST_F(TranPutWALTest, StagedLevelsDoNotWriteWalBeforeCommit) {
   engine->put("existing", "old", base_id);
   const auto path = std::filesystem::path(test_dir) / "wal.0";
   for (auto level : {IsolationLevel::READ_OP_COMMITTED,
-                    IsolationLevel::REPEATABLE_READ,
-                    IsolationLevel::SERIALIZABLE}) {
+                    IsolationLevel::REPEATABLE_READ}) {
     SCOPED_TRACE(static_cast<int>(level));
     auto transaction = manager->new_tranc(level);
     transaction->put("existing", "first");
@@ -1839,8 +1836,7 @@ TEST_F(TranRemoveWALTest, StagedDeletesStayLocalBeforeCommit) {
   engine->put("existing", "old", base_id);
   const auto path = std::filesystem::path(test_dir) / "wal.0";
   for (auto level : {IsolationLevel::READ_OP_COMMITTED,
-                    IsolationLevel::REPEATABLE_READ,
-                    IsolationLevel::SERIALIZABLE}) {
+                    IsolationLevel::REPEATABLE_READ}) {
     SCOPED_TRACE(static_cast<int>(level));
     auto transaction = manager->new_tranc(level);
     ASSERT_EQ(transaction->get("existing"), std::make_optional(std::string("old")));
@@ -1932,13 +1928,12 @@ TEST_F(TranCommitWALTest, TestFailStillPropagatesWalFailure) {
 }
 
 // 目的：暂存事务提交时写出完整操作历史和 COMMIT，成功后才对严格读取可见。
-// 三个暂存级别都覆盖重复 put、删除和事务状态；中间值仍留在日志中供重放。
+// 读已提交和可重复读都覆盖重复 put、删除和事务状态，中间值仍留在日志中供重放。
 TEST_F(TranCommitWALTest, StagedCommitPersistsHistoryAndPublishesFinalValues) {
   const auto path = std::filesystem::path(test_dir) / "wal.0";
   std::vector<Record> expected;
   for (auto level : {IsolationLevel::READ_OP_COMMITTED,
-                     IsolationLevel::REPEATABLE_READ,
-                     IsolationLevel::SERIALIZABLE}) {
+                     IsolationLevel::REPEATABLE_READ}) {
     SCOPED_TRACE(static_cast<int>(level));
     const auto base_id = manager->getNextTransactionId();
     const auto suffix = std::to_string(base_id);
@@ -2008,8 +2003,7 @@ TEST_F(TranCommitWALTest, ReadOnlyCommitAndRepeatedEndDoNotDuplicateRecords) {
   std::vector<Record> expected;
   for (auto level : {IsolationLevel::READ_UNOP_COMMITTED,
                      IsolationLevel::READ_OP_COMMITTED,
-                     IsolationLevel::REPEATABLE_READ,
-                     IsolationLevel::SERIALIZABLE}) {
+                     IsolationLevel::REPEATABLE_READ}) {
     SCOPED_TRACE(static_cast<int>(level));
     auto transaction = manager->new_tranc(level);
     const auto id = transaction->tranc_id_;
@@ -2032,8 +2026,7 @@ TEST_F(TranCommitWALTest, ReadOnlyCommitAndRepeatedEndDoNotDuplicateRecords) {
 TEST_F(TranCommitWALTest, WriteConflictDoesNotWriteCommitOrPendingValues) {
   const auto path = std::filesystem::path(test_dir) / "wal.0";
   for (auto level : {IsolationLevel::READ_OP_COMMITTED,
-                     IsolationLevel::REPEATABLE_READ,
-                     IsolationLevel::SERIALIZABLE}) {
+                     IsolationLevel::REPEATABLE_READ}) {
     SCOPED_TRACE(static_cast<int>(level));
     const auto suffix = std::to_string(static_cast<int>(level));
     const auto key = "conflict-" + suffix;
@@ -2063,14 +2056,12 @@ TEST_F(TranCommitWALTest, WriteConflictDoesNotWriteCommitOrPendingValues) {
   }
 }
 
-// 目的：确认当前 SERIALIZABLE 分支采用提交时验证，不是在 get 后一直锁住读取的 key。
-// T1 读 A 后暂存 B；T2 修改 A 并成功提交；T1 仍读自己的缓存，但提交失败且 B 不入库。
-// 这是现有单键验证的测试，不把它当作完整可串行化或范围幻读验证。
-// ! SERIALIZABLE（未完整实现）：本例只证明读过的单个 key 变化时会拒绝提交。
-TEST_F(TranCommitWALTest, ReadChangeRejectsCommitWithoutBlockingOtherWriter) {
+// 可重复读只写 B。另一笔事务先更新 A 后，读事务仍看到 A 的旧值，
+// 但 A 不在写集合中，所以两笔都能提交，WAL 按实际提交顺序保存两组记录。
+TEST_F(TranCommitWALTest, RepeatableReadLogsBothCommitsWhenOnlyReadKeyChanges) {
   const auto base_id = manager->getNextTransactionId();
   engine->put("A", "old", base_id);
-  auto reader = manager->new_tranc(IsolationLevel::SERIALIZABLE);
+  auto reader = manager->new_tranc(IsolationLevel::REPEATABLE_READ);
   EXPECT_EQ(reader->get("A"), std::make_optional(std::string("old")));
   reader->put("B", "based-on-old-A");
   const auto writer_id = std::async(std::launch::async, [&] {
@@ -2079,15 +2070,19 @@ TEST_F(TranCommitWALTest, ReadChangeRejectsCommitWithoutBlockingOtherWriter) {
     EXPECT_TRUE(writer->commit());
     return writer->tranc_id_;
   }).get();
+  EXPECT_EQ(reader->get("A"), std::make_optional(std::string("old")));
+  ASSERT_TRUE(reader->commit());
+  const auto reader_id = reader->tranc_id_;
+  EXPECT_FALSE(manager->is_aborted(reader_id));
+  EXPECT_EQ(engine->get("B", 0),
+            std::make_optional(std::make_pair(std::string("based-on-old-A"),
+                                             reader_id)));
   const auto path = std::filesystem::path(test_dir) / "wal.0";
   const std::vector<Record> expected = {
       Record::createRecord(writer_id), Record::putRecord(writer_id, "A", "new"),
-      Record::commitRecord(writer_id)};
-
-  EXPECT_EQ(reader->get("A"), std::make_optional(std::string("old")));
-  EXPECT_FALSE(reader->commit());
-  EXPECT_TRUE(manager->is_aborted(reader->tranc_id_));
-  EXPECT_FALSE(engine->get("B", 0));
+      Record::commitRecord(writer_id), Record::createRecord(reader_id),
+      Record::putRecord(reader_id, "B", "based-on-old-A"),
+      Record::commitRecord(reader_id)};
   EXPECT_EQ(read_wal_records(path), expected);
 }
 
@@ -2166,12 +2161,11 @@ TEST_F(TranCommitWALTest, WalFailurePreservesDataAndRejectsRepeatedCommit) {
 class TranAbortWALTest : public TranPutWALTest {};
 
 // 目的：暂存型事务的修改尚未写入日志或引擎，取消只需登记并清理上下文。
-// 覆盖修改、删除、新增和读取缓存；SERIALIZABLE 仅验证当前实验性分支。
+// 覆盖修改、删除、新增和读取缓存。
 TEST_F(TranAbortWALTest, StagedAbortKeepsWalEmptyAndPreservesStoredValues) {
   const auto path = std::filesystem::path(test_dir) / "wal.0";
   for (auto level : {IsolationLevel::READ_OP_COMMITTED,
-                     IsolationLevel::REPEATABLE_READ,
-                     IsolationLevel::SERIALIZABLE}) {
+                     IsolationLevel::REPEATABLE_READ}) {
     SCOPED_TRACE(static_cast<int>(level));
     const auto base_id = manager->getNextTransactionId();
     const auto suffix = std::to_string(base_id);
@@ -2208,8 +2202,7 @@ TEST_F(TranAbortWALTest, StagedAbortKeepsWalEmptyAndPreservesStoredValues) {
 TEST_F(TranAbortWALTest, ReadOnlyAbortDoesNotCreateWalRecords) {
   for (auto level : {IsolationLevel::READ_UNOP_COMMITTED,
                      IsolationLevel::READ_OP_COMMITTED,
-                     IsolationLevel::REPEATABLE_READ,
-                     IsolationLevel::SERIALIZABLE}) {
+                     IsolationLevel::REPEATABLE_READ}) {
     SCOPED_TRACE(static_cast<int>(level));
     auto transaction = manager->new_tranc(level);
     EXPECT_FALSE(transaction->get("missing"));
@@ -2261,7 +2254,7 @@ TEST_F(TranAbortWALTest, RollbackAppendsOnceAndFiltersFlushedVersions) {
 }
 
 // 目的：从未发送日志的事务，取消时不应强制依赖已初始化的 WAL。
-// RU 只读；其他三个级别暂存写入后取消，均可直接丢弃，不产生数据或日志文件。
+// RU 只读，读已提交和可重复读暂存写入后取消，均可直接丢弃，不产生数据或日志文件。
 TEST_F(TranAbortWALTest, LocalOnlyAbortWorksWithoutInitializedWal) {
   const auto dir = std::filesystem::path(test_dir) / "uninitialized";
   auto local_engine = std::make_shared<LSMEngine>(dir.string());
@@ -2270,8 +2263,7 @@ TEST_F(TranAbortWALTest, LocalOnlyAbortWorksWithoutInitializedWal) {
   local_engine->set_tran_manager(local_manager);
   for (auto level : {IsolationLevel::READ_UNOP_COMMITTED,
                      IsolationLevel::READ_OP_COMMITTED,
-                     IsolationLevel::REPEATABLE_READ,
-                     IsolationLevel::SERIALIZABLE}) {
+                     IsolationLevel::REPEATABLE_READ}) {
     SCOPED_TRACE(static_cast<int>(level));
     auto transaction = local_manager->new_tranc(level);
     if (level != IsolationLevel::READ_UNOP_COMMITTED)

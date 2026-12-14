@@ -1265,6 +1265,19 @@ TranManager::new_tranc(const IsolationLevel &isolation_level) {
   spdlog::debug("TranManager--new_tranc(): Creating new transaction with "
                 "isolation level={}",
                 static_cast<int>(isolation_level));
+  
+  // 当前数据库只支持读未提交、读已提交和可重复读。
+  // 用户仍可能通过强制类型转换传入旧版本的隔离级别编号
+  // 或其他非法数值，因此需要在创建事务前明确检查。
+  //
+  // 在加锁和分配事务 ID 之前拒绝非法请求，
+  // 避免创建无效上下文、消耗事务 ID 或影响检查点推进。
+  if (isolation_level != IsolationLevel::READ_UNOP_COMMITTED &&
+      isolation_level != IsolationLevel::READ_OP_COMMITTED &&
+      isolation_level != IsolationLevel::REPEATABLE_READ) {
+    throw std::invalid_argument(
+        "TranManager::new_tranc: unsupported isolation level");
+  }
 
   // 1. 设置锁:
   //    ID 计数器虽然是原子的，但 activeTrans_ 是普通 map
