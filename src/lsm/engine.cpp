@@ -1397,9 +1397,6 @@ void LSM::remove_batch(const std::vector<std::string> &keys) {
     }
   }
 
-  // 参数已验证；在分配 ID 和写 WAL 前，拒绝本线程对同一库的独立删除。
-  tran_manager_->require_direct_write_allowed(__func__);
-
   // 3. 整批日志：一条 CREATE、每个 key 一条 DELETE、一条 COMMIT。
   // 先预留容量，再为整批分配一个独立的新版本号。
   std::vector<Record> records;

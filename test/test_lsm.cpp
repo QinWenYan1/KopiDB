@@ -1586,8 +1586,9 @@ TEST_F(LSMTest, DirectRemoveConflictsWithOlderStagedWriteOnSameThread) {
   EXPECT_FALSE(db.get("extra"));
 }
 
-// 批量删除的入口限制单独验证，拒绝时已有数据、WAL 和 ID 均保持不变。
-TEST_F(LSMTest, DirectRemoveBatchRejectsActiveTransactionOnCallingThread) {
+// 同线程已有事务时，空批次和非法批次仍不写 WAL、不分配 ID。
+// 合法批次只分配一个新 ID，日志保留删除顺序，原事务仍能独立提交。
+TEST_F(LSMTest, DirectRemoveBatchCommitsIndependentlyOnSameThread) {
   LSM db(test_dir);
   db.put_batch({{"a", "old"}, {"b", "old"}, {"owned", "old"}});
   auto tx = db.begin_tran(IsolationLevel::READ_UNOP_COMMITTED);
@@ -1597,17 +1598,48 @@ TEST_F(LSMTest, DirectRemoveBatchRejectsActiveTransactionOnCallingThread) {
 
   EXPECT_NO_THROW(db.remove_batch({}));
   EXPECT_THROW(db.remove_batch({"a", ""}), std::invalid_argument);
-  EXPECT_THROW(db.remove_batch({"a", "b"}), std::logic_error);
   EXPECT_EQ(std::filesystem::file_size(wal_path), wal_size);
-  for (const auto *key : {"a", "b"}) {
-    EXPECT_EQ(db.get(key), std::make_optional(std::string("old"))) << key;
-  }
+  EXPECT_EQ(db.get("a"), "old");
+  EXPECT_EQ(db.get("b"), "old");
+
+  db.remove_batch({"b", "a"});
+  EXPECT_FALSE(db.get("a"));
+  EXPECT_FALSE(db.get("b"));
+  const auto batch_id = tx->tranc_id_ + 1;
+  auto file = FileObj::open(wal_path, false);
+  ASSERT_GT(file.size(), wal_size);
+  const std::vector<Record> expected{
+      Record::createRecord(batch_id), Record::deleteRecord(batch_id, "b"),
+      Record::deleteRecord(batch_id, "a"), Record::commitRecord(batch_id)};
+  EXPECT_EQ(Record::decode(file.read_to_slice(wal_size, file.size() - wal_size)),
+            expected);
 
   ASSERT_TRUE(tx->commit());
-  EXPECT_FALSE(db.get("owned").has_value());
+  EXPECT_FALSE(db.get("owned"));
   auto next = db.begin_tran(IsolationLevel::READ_OP_COMMITTED);
-  EXPECT_EQ(next->tranc_id_, tx->tranc_id_ + 1);
+  EXPECT_EQ(next->tranc_id_, batch_id + 1);
   EXPECT_TRUE(next->abort());
+}
+
+// 事务自己的删除和普通批量删除都写入了墓碑。回滚时只撤销前者，
+// 重开数据库后，批次中的两个 key 依然查不到。
+TEST_F(LSMTest, DirectRemoveBatchSurvivesSameThreadTransactionAbort) {
+  {
+    LSM db(test_dir);
+    db.put_batch({{"a", "old"}, {"b", "old"}, {"owned", "old"}});
+    auto tx = db.begin_tran(IsolationLevel::READ_UNOP_COMMITTED);
+    tx->remove("owned");
+    EXPECT_FALSE(db.get("owned"));
+    db.remove_batch({"a", "b"});
+    ASSERT_TRUE(tx->abort());
+    EXPECT_EQ(db.get("owned"), "old");
+    EXPECT_FALSE(db.get("a"));
+    EXPECT_FALSE(db.get("b"));
+  }
+  LSM reopened(test_dir);
+  EXPECT_EQ(reopened.get("owned"), "old");
+  EXPECT_FALSE(reopened.get("a"));
+  EXPECT_FALSE(reopened.get("b"));
 }
 
 // 目的：普通 remove 写出 CREATE、DELETE、COMMIT，删除已有值，但保留旧版本。

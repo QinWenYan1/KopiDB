@@ -4,7 +4,7 @@
 
 **目标**　允许一个线程同时持有多笔独立的显式事务，期间也可以直接写入同一个 DB。调用哪个对象决定操作归属。C++ 和 Python 提供读未提交、读已提交、可重复读三个隔离级别，移除实验性的 `SERIALIZABLE`。
 
-**当前步骤**　阶段①进行中，1.1 和 1.2 已验收。当前为 1.3 `LSM::remove()`，单键删除用例已更新，等待引擎修改后复验。用户逐函数写入引擎代码，助手负责相关测试、绑定、验证和文档。旧计划在 0/21 时暂缓，本轮按下面 13 项独立计数。[现状与原方案](STATE.md#当前进度)
+**当前步骤**　阶段①进行中，1.1 至 1.3 已验收。当前为 1.4 `LSM::remove_batch()`，批量删除用例已更新，等待引擎修改后复验。用户逐函数写入引擎代码，助手负责相关测试、绑定、验证和文档。旧计划在 0/21 时暂缓，本轮按下面 13 项独立计数。[现状与原方案](STATE.md#当前进度)
 
 **预期行为**　同一线程开启 `tx1` 和 `tx2`，用两个事务和一次 `db.put()` 分别写入三个不同的 key。若 `tx1->abort()`、`tx2->commit()` 成功，重开后只能读到第二笔事务和普通写的值。每笔事务由创建线程显式结束。同一个句柄的副本共享同一笔事务。普通批量写入仍按批次分配 ID。
 
@@ -23,20 +23,20 @@
 
 - [x] **1.1** [LSM::put()](../src/lsm/engine.cpp#L1204) 移除同线程活跃事务检查。保留独立 ID、日志、数据应用、结束登记和完成标记。
 - [x] **1.2** [LSM::put_batch()](../src/lsm/engine.cpp#L1269) 放开整批写入，保留全批参数检查和输入顺序。
-- [ ] **1.3** [LSM::remove()](../src/lsm/engine.cpp#L1339) 允许独立删除，仍以本次操作的 ID 写墓碑。
-- [ ] **1.4** [LSM::remove_batch()](../src/lsm/engine.cpp#L1404) 允许整批独立删除，验证空批次和整批 ID。
-- [ ] **1.5** 调用点清零后删除 [TranManager::require_direct_write_allowed()](../src/lsm/transation.cpp#L1263) 及[声明](../include/lsm/transaction.h#L120)，清理对应注释。
+- [x] **1.3** [LSM::remove()](../src/lsm/engine.cpp#L1332) 允许独立删除，仍以本次操作的 ID 写墓碑。
+- [ ] **1.4** [LSM::remove_batch()](../src/lsm/engine.cpp#L1401) 允许整批独立删除，验证空批次和整批 ID。
+- [ ] **1.5** 调用点清零后删除 [TranManager::require_direct_write_allowed()](../src/lsm/transation.cpp#L1263) 及[声明](../include/lsm/transaction.h#L119)，清理对应注释。
 
-随每项修改迁移原来的拒绝用例，保留非法参数、空批次及 WAL 检查。单删与批删已拆开验证。[单写](../test/test_lsm.cpp#L1257) · [批写](../test/test_lsm.cpp#L1383) · [单删](../test/test_lsm.cpp#L1541) · [批删](../test/test_lsm.cpp#L1590)
+随每项修改迁移原来的拒绝用例，保留非法参数、空批次及 WAL 检查。单删与批删已拆开验证。[单写](../test/test_lsm.cpp#L1257) · [批写](../test/test_lsm.cpp#L1383) · [单删](../test/test_lsm.cpp#L1541) · [批删](../test/test_lsm.cpp#L1591)
 
 同 key 对照沿用[已有跨线程用例](../test/test_lsm.cpp#L1323)。同线程下，较早的读已提交事务暂存 `k=A` 和 `extra`，随后 `db.put("k", "B")` 成功。旧事务提交应返回 `false`，重开后 `k=B` 且 `extra` 不存在。读未提交仍按最大可见版本读取，沿用 [A23](AUDIT.md#a23) 的判断。
 
 ### ② 同线程多笔事务
 
 - [ ] **2.1** [TranManager::new_tranc()](../src/lsm/transation.cpp#L1281) 去掉第二笔事务的拒绝和线程槽赋值。每次创建独立上下文，仍由 `activeTrans_` 按 ID 管理。
-- [ ] **2.2** [TranManager::add_ready_to_flush_tranc_id()](../src/lsm/transation.cpp#L1164) 只移除对应活跃事务，保留回滚名单、刷盘登记与异常保护。移除 [thread_transaction_](../include/lsm/transaction.h#L189) 及其清理逻辑。
+- [ ] **2.2** [TranManager::add_ready_to_flush_tranc_id()](../src/lsm/transation.cpp#L1164) 只移除对应活跃事务，保留回滚名单、刷盘登记与异常保护。移除 [thread_transaction_](../include/lsm/transaction.h#L188) 及其清理逻辑。
 
-- 迁移[同库](../test/test_lsm.cpp#L2663)与[跨库](../test/test_lsm.cpp#L2681)两个拒绝用例。同库 ID 唯一，跨库相同数字 ID 互不干扰。分别验证先结束较早和较晚的事务。
+- 迁移[同库](../test/test_lsm.cpp#L2695)与[跨库](../test/test_lsm.cpp#L2713)两个拒绝用例。同库 ID 唯一，跨库相同数字 ID 互不干扰。分别验证先结束较早和较晚的事务。
 - 同库先存入 `k=old`。A 用读未提交写入 `k=new`，B 结束后 A 仍在[活跃表](../src/lsm/transation.cpp#L1131)中。此时用读已提交查询应得到 `old`，[清空数据库](../src/lsm/transation.cpp#L762)仍须拒绝。所有事务结束后才允许清空。保留[创建线程检查](../src/lsm/transation.cpp#L257)、句柄共享规则和已有并发用例。
 - 本阶段就从当前源码重建 Python 扩展，原样运行 [test_transaction_write_conflict](../sdk/test_sdk.py#L208)。确认第二笔能创建，较新的事务先提交成功，较早的事务因同 key 冲突整笔失败。修改前的失败见 [A24](AUDIT.md#a24)。
 
@@ -44,12 +44,12 @@
 
 以下四项分别计数，作为一次接口变更同步落地。删除 C++ 枚举时一并处理所有依赖，避免中间版本构建失败或把原来的级别静默降为可重复读。
 
-- [ ] **3.1** [TranManager::new_tranc()](../src/lsm/transation.cpp#L1281) 在分配 ID 前仅接受原有三个受支持的级别。建议旧数值 3 和其他无效参数抛出 `std::invalid_argument`。[LSM::begin_tran()](../src/lsm/engine.cpp#L1514) 复用该检查。
+- [ ] **3.1** [TranManager::new_tranc()](../src/lsm/transation.cpp#L1281) 在分配 ID 前仅接受原有三个受支持的级别。建议旧数值 3 和其他无效参数抛出 `std::invalid_argument`。[LSM::begin_tran()](../src/lsm/engine.cpp#L1511) 复用该检查。
 - [ ] **3.2** [TranContext::commit()](../src/lsm/transation.cpp#L453) 删除专用读集校验，保留[共用写冲突检查](../src/lsm/transation.cpp#L430)和 [get() 的单键读缓存](../src/lsm/transation.cpp#L319)。
-- [ ] **3.3** [isolation_level_to_string()](../src/lsm/transation.cpp#L23) 和 [IsolationLevel](../include/lsm/transaction.h#L22) 删除实验项，保留其余级别的名称与值。清理事务和引擎头文件、源文件中的实验性注释及无用依赖。
+- [ ] **3.3** [isolation_level_to_string()](../src/lsm/transation.cpp#L23) 和 [IsolationLevel](../include/lsm/transaction.h#L21) 删除实验项，保留其余级别的名称与值。清理事务和引擎头文件、源文件中的实验性注释及无用依赖。
 - [ ] **3.4** [bind_IsolationLevel()](../sdk/kopidb_pybind.cpp#L66) 和 [Python 类型声明](../sdk/kopidb/kopidb/core/__init__.pyi#L9) 同步删除实验入口，验证三个级别、既有拼写别名和 `get_isolation_level()`。
 
-基线中有 38 个 C++ 测试函数引用实验枚举（LSM 29 个，WAL 9 个）。35 个共用场景保留其余级别的断言，另 3 个单独核对实验读集的预期及可保留的覆盖。[LSM 读集用例](../test/test_lsm.cpp#L4127) · [回滚过滤用例](../test/test_lsm.cpp#L6036) · [WAL 用例](../test/test_wal.cpp#L2070) · [Python 枚举用例](../sdk/test_sdk.py#L244)
+基线中有 38 个 C++ 测试函数引用实验枚举（LSM 29 个，WAL 9 个）。35 个共用场景保留其余级别的断言，另 3 个单独核对实验读集的预期及可保留的覆盖。[LSM 读集用例](../test/test_lsm.cpp#L4159) · [回滚过滤用例](../test/test_lsm.cpp#L6068) · [WAL 用例](../test/test_wal.cpp#L2070) · [Python 枚举用例](../sdk/test_sdk.py#L244)
 
 ### ④ 文档与回归
 
@@ -60,7 +60,9 @@
 
 ## 验证记录
 
-2026-12-14 步骤 1.3 预检。拆分单键和批量删除测试。当前源码运行 `LSMTest.DirectPut*:LSMTest.DirectRemove*` 通过 22/24，仅新增的[单键删除与回滚](../test/test_lsm.cpp#L1541)和[墓碑写冲突](../test/test_lsm.cpp#L1577)被 `LSM::remove()` 的旧检查拦截。临时副本仅去掉此处检查后通过 24/24，仓库实现待验收。
+2026-12-14 步骤 1.4 预检。将原批量删除拒绝用例改为[独立提交](../test/test_lsm.cpp#L1591)，新增[回滚后重开](../test/test_lsm.cpp#L1626)。当前源码运行 `LSMTest.DirectPut*:LSMTest.DirectRemove*` 通过 23/25，仅这两项被 `LSM::remove_batch()` 的旧检查拦截。临时副本仅移除此处检查后通过 25/25，仓库实现待验收。
+
+2026-12-14 步骤 1.3 已验收。使用 `9f2e224` 的源码和当时测试，在独立临时目录重新构建并运行 `LSMTest.DirectPut*:LSMTest.DirectRemove*`，24/24 通过。覆盖[单键删除与回滚](../test/test_lsm.cpp#L1541)、独立删除日志、正常重开和[墓碑写冲突](../test/test_lsm.cpp#L1577)。
 
 2026-12-14 步骤 1.2 已验收。使用 `c1972e7` 的实际源码在独立临时目录重新构建，`LSMTest.DirectPut*` 通过 13/13。覆盖[独立批次的 ID 和 WAL 顺序](../test/test_lsm.cpp#L1383)、[事务回滚及重开](../test/test_lsm.cpp#L1426)、空批次及整批参数校验。
 
