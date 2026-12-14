@@ -1269,12 +1269,6 @@ TranManager::new_tranc(const IsolationLevel &isolation_level) {
                 "isolation level={}",
                 static_cast<int>(isolation_level));
 
-  // 先拒绝重复申请，避免等待或消耗一个新的事务 ID
-  if (auto active = thread_transaction_.lock())
-    throw std::logic_error(
-        "TranManager::new_tranc: this thread already has active transaction " +
-        std::to_string(active->tranc_id_));
-
   // 1. 设置锁:
   //    ID 计数器虽然是原子的，但 activeTrans_ 是普通 map
   //    多个线程可能同时创建事务，因此登记过程需要互斥保护
@@ -1293,11 +1287,10 @@ TranManager::new_tranc(const IsolationLevel &isolation_level) {
   auto context = std::shared_ptr<TranContext>(
       new TranContext(tranc_id, engine_, shared_from_this(), isolation_level));
 
-  // 5. 登记活跃事务，管理器持有该上下
+  // 5. 按事务 ID 登记活跃事务，管理器持有对应的上下文。
+  // 同一线程可以同时创建多笔事务，每笔事务拥有独立的 ID 和上下文。
+  // 后续查询通过 activeTrans_ 判断某个版本所属的事务是否仍未结束。
   activeTrans_.emplace(tranc_id, context);
-
-  // 管理器登记成功后，再记到当前线程
-  thread_transaction_ = context;
 
   spdlog::debug("TranManager--new_tranc(): Created transaction ID={} with "
                 "isolation level={}",

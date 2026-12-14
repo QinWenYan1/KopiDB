@@ -43,7 +43,7 @@ Lab 明确要求读已提交避免读到未提交数据，并允许本节跳过 
 | [A21](#a21) | 处理中（变更联动） | 条件性 | 同线程允许多事务后，单个线程槽可能漏掉尚在进行的事务 | 先放开独立写，再移除单一线程槽 | 未估时 |
 | [A22](#a22) | 已排除（现有契约） | — | 两次绝对值写入按版本取值，业务增量需另行协调 | 无需修复 | — |
 | [A23](#a23) | 已排除（现有契约） | — | 读未提交查询取最大可见版本，较晚执行的低版本写入仍排在其后 | 无需修复 | — |
-| [A24](#a24) | 已纳入计划（测试预期差异） | P2 | Python 写冲突测试因同线程第二笔事务被拒绝而提前退出 | 阶段②放开多笔事务后原样复测 | 随阶段② |
+| [A24](#a24) | 处理中（测试预期差异） | P2 | Python 写冲突测试因同线程第二笔事务被拒绝而提前退出 | 阶段②放开多笔事务后原样复测 | 随阶段② |
 
 A1～A4 为已确认缺陷，确认日期为 2026-10-30。用户已确认按 A1 → A2 → A3 → A4 → 整体验收推进。A5 是接口约束改进建议，已确认随目录 5.2.3 的公开入口初始化整合处理，不计为第五项已确认缺陷，已于 2026-11-08 纳入 [PLAN](PLAN.md) 的阶段⑤，当前实现进度见 A5 条目。每进入一个新修复问题，先在聊天中写 issue 草稿供用户手动发布，再逐函数推进；没有自动创建远程 issue。具体执行与验收标准维护在 PLAN。
 
@@ -540,9 +540,11 @@ A19 验收结果（2026-11-19）：改为固定四段边界，3份真实SST×4se
 
 2026-12-13 在隔离副本仅去掉 `new_tranc()` 的第二笔事务拒绝分支。同线程先开 A、再开 B，普通写按约定被拒绝。B 回滚后 A 仍活跃，同库普通写却成功。当前原版在开启 B 时就会拒绝该序列。
 
-原因是 [创建时覆盖唯一的线程槽](../src/lsm/transation.cpp#L1314)，[结束时清空它](../src/lsm/transation.cpp#L1170)，[普通写检查](../src/lsm/transation.cpp#L1263) 因而看不到 A。管理器内的活跃表仍保留 A。如果保留普通写禁令，就要识别本线程在目标库中的全部活跃事务。如果两项限制同时撤销，独立写本身就符合新约定。
+在修改前的代码中， [创建时覆盖唯一的线程槽](https://github.com/QinWenYan1/KopiDB/blob/c934bf170852e01cef0c889f1faa4333169816c1/src/lsm/transation.cpp#L1314)，[结束时清空它](https://github.com/QinWenYan1/KopiDB/blob/c934bf170852e01cef0c889f1faa4333169816c1/src/lsm/transation.cpp#L1170)，[普通写检查](https://github.com/QinWenYan1/KopiDB/blob/c934bf170852e01cef0c889f1faa4333169816c1/src/lsm/transation.cpp#L1263) 因而看不到 A。管理器内的活跃表仍保留 A。如果保留普通写禁令，就要识别本线程在目标库中的全部活跃事务。如果两项限制同时撤销，独立写本身就符合新约定。
 
 2026-12-14 已纳入[事务接口简化计划](PLAN.md)。先移除普通写对线程槽的依赖，再允许多笔显式事务并移除单一线程槽。原版在创建第二笔时拒绝，风险仅存在于单独放开第二笔而保留原检查的过渡实现中。
+
+阶段①已完成。`fdde5f3` 已移除四个入口的限制与检查函数。阶段②继续清理事务创建和结束登记对 `thread_transaction_` 的依赖。
 
 <a id="a22"></a>
 
@@ -564,6 +566,6 @@ A19 验收结果（2026-11-19）：改为固定四段边界，3份真实SST×4se
 
 ### A24 Python 的写冲突测试在创建第二笔事务时提前退出
 
-2026-12-14 在 `c934bf1` 源码重建的 CPython 3.13 扩展上复现。[Python 用例](../sdk/test_sdk.py#L208)要在同一线程创建两笔读已提交事务，再让新版先提交。第二次 `begin_tran()` 触发 [new_tranc() 的限制](../src/lsm/transation.cpp#L1287)，抛出 `RuntimeError: TranManager::new_tranc: this thread already has active transaction 1`。此时尚未执行任何写入或提交。[C++ 用例](../test/test_lsm.cpp#L2695)明确要求拒绝第二笔，两个测试对入口的预期不同。
+2026-12-14 在 `c934bf1` 源码重建的 CPython 3.13 扩展上复现。[Python 用例](../sdk/test_sdk.py#L208)要在同一线程创建两笔读已提交事务，再让新版先提交。第二次 `begin_tran()` 触发 [new_tranc() 的限制](https://github.com/QinWenYan1/KopiDB/blob/c934bf170852e01cef0c889f1faa4333169816c1/src/lsm/transation.cpp#L1287)，抛出 `RuntimeError: TranManager::new_tranc: this thread already has active transaction 1`。此时尚未执行任何写入或提交。[C++ 用例](https://github.com/QinWenYan1/KopiDB/blob/c934bf170852e01cef0c889f1faa4333169816c1/test/test_lsm.cpp#L2537)明确要求拒绝第二笔，两个测试对入口的预期不同。
 
 对照实验中，另一线程创建并提交第二笔事务，第一笔随后提交返回 `false`。重开后同名 key 保留新值，旧事务暂存的另一个 key 不存在。该失败没有证明写冲突判断出错。随[阶段②](PLAN.md)迁移 C++ 的单事务限制用例，保留 Python 冲突断言，使用新构建的扩展复测。此前发布的包未在本次测试中使用。

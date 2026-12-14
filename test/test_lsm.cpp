@@ -2691,38 +2691,55 @@ TEST_F(LSMTest, TranContextConstructorPreservesOwnershipRules) {
   EXPECT_TRUE(engine_observer.expired());
 }
 
-// 活跃期间拒绝同线程再开事务；提交或回滚后，即使旧句柄还在，也能领取下一个 ID。
-TEST_F(LSMTest, BeginTranRejectsSecondActiveTransactionOnSameThread) {
-  LSM db(test_dir);
-  const auto level = IsolationLevel::REPEATABLE_READ;
-  auto first = db.begin_tran(level);
-  first->put("key", "from-first");
-  EXPECT_THROW(db.begin_tran(level), std::logic_error);
-  ASSERT_TRUE(first->commit());
-  EXPECT_EQ(db.get("key"), std::make_optional(std::string("from-first")));
+// 同一线程在同一库里开启两笔事务，再执行一次普通写。
+// 先回滚第一笔，第二笔仍能提交。重开后仅保留第二笔和普通写的结果。
+TEST_F(LSMTest, BeginTranAllowsIndependentTransactionsOnSameThread) {
+  {
+    LSM db(test_dir);
+    const auto level = IsolationLevel::REPEATABLE_READ;
+    auto first = db.begin_tran(level);
+    first->put("first", "pending");
+    auto second = db.begin_tran(level);
+    ASSERT_EQ(second->tranc_id_, first->tranc_id_ + 1);
+    second->put("second", "keep");
+    EXPECT_FALSE(second->get("first"));
+    EXPECT_FALSE(first->get("second"));
 
-  auto second = db.begin_tran(level);
-  EXPECT_EQ(second->tranc_id_, first->tranc_id_ + 1);
-  ASSERT_TRUE(second->abort());
-  auto third = db.begin_tran(level);
-  EXPECT_EQ(third->tranc_id_, second->tranc_id_ + 1);
-  EXPECT_TRUE(third->abort());
+    db.put("direct", "independent");
+    ASSERT_TRUE(first->abort());
+    EXPECT_EQ(second->get("second"), "keep");
+    ASSERT_TRUE(second->commit());
+
+    // 两个旧句柄都还在。中间的普通写只使用了一个独立 ID。
+    auto third = db.begin_tran(level);
+    EXPECT_EQ(third->tranc_id_, second->tranc_id_ + 2);
+    ASSERT_TRUE(third->abort());
+  }
+  LSM reopened(test_dir);
+  EXPECT_FALSE(reopened.get("first"));
+  EXPECT_EQ(reopened.get("second"), "keep");
+  EXPECT_EQ(reopened.get("direct"), "independent");
 }
 
-// 每线程的显式事务名额跨 DB 共享；另一库的普通写结束时不能清掉原事务的登记。
-TEST_F(LSMTest, BeginTranRejectsSecondDatabaseOnSameThread) {
+// 两个新库各自分配第一个 ID。同一线程先提交第二个库的事务，
+// 再回滚第一个库的同号事务，两个库的暂存值和结束状态应互不影响。
+TEST_F(LSMTest, BeginTranAllowsSameIdInDifferentDatabasesOnSameThread) {
   LSM first_db(test_dir + "/first");
   LSM second_db(test_dir + "/second");
   const auto level = IsolationLevel::READ_OP_COMMITTED;
-  auto active = first_db.begin_tran(level);
-  // 两个库分别分配 ID；这笔普通写和 active 在各自库中都使用第一个 ID。
-  second_db.put("key", "independent");
-  EXPECT_THROW(second_db.begin_tran(level), std::logic_error);
-  ASSERT_TRUE(active->abort());
+  auto first = first_db.begin_tran(level);
+  auto second = second_db.begin_tran(level);
+  ASSERT_EQ(first->tranc_id_, second->tranc_id_);
+  first->put("key", "first");
+  second->put("key", "second");
+  ASSERT_TRUE(second->commit());
+  EXPECT_EQ(first->get("key"), "first");
+  ASSERT_TRUE(first->abort());
+  EXPECT_FALSE(first_db.get("key"));
+  EXPECT_EQ(second_db.get("key"), "second");
 
   auto next = second_db.begin_tran(level);
   EXPECT_EQ(next->tranc_id_, 2u);
-  EXPECT_EQ(next->get("key"), std::make_optional(std::string("independent")));
   EXPECT_TRUE(next->commit());
 }
 
