@@ -4163,12 +4163,11 @@ TEST_F(TranReadVisibilityTest, ContextOwnChangesOverrideFilteredCache) {
 }
 
 // 目的：内存/SST 中的新值和新墓碑都拒绝旧事务，且整个暂存集合零写入。
-// 场景：三个暂存型级别各测四种冲突来源；另放一个无冲突 key，防止部分提交。
+// 读已提交和可重复读各测四种冲突来源，另放一个无冲突 key，防止部分提交。
 TEST_F(TranCommitTest, ConflictCancelsWithoutApplyingAnyPendingWrite) {
   uint64_t id = 10;
   for (auto level : {IsolationLevel::READ_OP_COMMITTED,
-                     IsolationLevel::REPEATABLE_READ,
-                     IsolationLevel::SERIALIZABLE}) {
+                     IsolationLevel::REPEATABLE_READ}) {
     for (bool on_disk : {false, true}) {
       for (bool tombstone : {false, true}) {
         const auto key = "conflict-" + std::to_string(id);
@@ -4208,42 +4207,45 @@ TEST_F(TranCommitTest, ConflictCancelsWithoutApplyingAnyPendingWrite) {
   }
 }
 
-// 目的：实验性 SERIALIZABLE 分支检查单键值变化、缺失变存在、删除以及同值新版本。
-// ! SERIALIZABLE（未完整实现）：本例不覆盖范围查询或完整可串行化。
-// 场景：事务 10 缓存读取结果，版本 7 随后变化；不只检查“版本是否大于 10”。
-TEST_F(TranCommitTest, SerialReadValidationIncludesMissingAndDeletedKeys) {
-  for (int scenario = 0; scenario < 4; ++scenario) {
-    const auto key = "read-" + std::to_string(scenario);
-    const auto output = "output-" + std::to_string(scenario);
-    SCOPED_TRACE(scenario);
-    if (scenario != 1) {
-      engine->put(key, "old", 3);
-    }
-    auto context = make_context(10, engine, manager, IsolationLevel::SERIALIZABLE);
-    const auto first = context.get(key);
-    EXPECT_EQ(first.has_value(), scenario != 1);
-    context.put(output, "pending");
-    engine->put(key, scenario == 2 ? "" : scenario == 3 ? "old" : "new", 7);
-    ASSERT_FALSE(context.commit());
-    EXPECT_TRUE(context.isAborted);
-    EXPECT_FALSE(engine->get(output, 0));
-  }
-}
-
-// 目的：RR 保持自身读缓存，但不使用 SERIALIZABLE 的读集合冲突检查。
-// 场景：读 k@3 后出现 k@7，事务 10 只写另一个 key，仍允许提交。
+// 先启动写事务，让它的版本号落在读事务的可见范围内，再等首次读取后提交。
+// 可重复读应保留首次结果（包括不存在），只写 output 时仍能正常提交。
 TEST_F(TranCommitTest, RepeatableReadDoesNotValidateUnwrittenReadKeys) {
-  engine->put("read", "old", 3);
-  auto context = make_context(10, engine, manager, IsolationLevel::REPEATABLE_READ);
-  EXPECT_EQ(context.get("read"), std::make_optional(std::string("old")));
-  engine->put("read", "new", 7);
-  context.put("output", "value");
-  ASSERT_TRUE(context.commit());
+  auto base = manager->new_tranc(IsolationLevel::READ_OP_COMMITTED);
+  for (auto key : {"updated", "deleted", "same"})
+    base->put(key, "old");
+  ASSERT_TRUE(base->commit());
+
+  auto writer = manager->new_tranc(IsolationLevel::READ_OP_COMMITTED);
+  auto reader = manager->new_tranc(IsolationLevel::REPEATABLE_READ);
+  const auto check_first_read = [&] {
+    EXPECT_EQ(reader->get("updated"), "old");
+    EXPECT_EQ(reader->get("deleted"), "old");
+    EXPECT_EQ(reader->get("same"), "old");
+    EXPECT_FALSE(reader->get("missing"));
+  };
+  check_first_read();
+  reader->put("output", "value");
+  writer->put("updated", "new");
+  writer->remove("deleted");
+  writer->put("same", "old");
+  writer->put("missing", "created");
+  ASSERT_TRUE(writer->commit());
+
+  // 直接查存储层，确认修改已经生效，同值覆盖也确实产生了新版本。
+  const auto version = writer->tranc_id_;
+  EXPECT_EQ(engine->get("updated", 0),
+            std::make_optional(std::make_pair(std::string("new"), version)));
+  EXPECT_FALSE(engine->get("deleted", 0));
+  EXPECT_EQ(engine->get("same", 0),
+            std::make_optional(std::make_pair(std::string("old"), version)));
+  EXPECT_EQ(engine->get("missing", 0),
+            std::make_optional(std::make_pair(std::string("created"), version)));
+
+  check_first_read();
+  ASSERT_TRUE(reader->commit());
   EXPECT_EQ(engine->get("output", 0),
-            std::make_optional(std::make_pair(std::string("value"), uint64_t{10})));
+            std::make_optional(std::make_pair(std::string("value"), reader->tranc_id_)));
 }
-
-
 
 // 目的：一次提交能连续刷出多张旧冻结表，使总量低于阈值。
 // 场景：先积累三张冻结表，再调低总量阈值并提交；只调用一次 flush 无法达标。
@@ -6002,12 +6004,11 @@ TEST_F(TranAbortTest, KeepsNewerCommitButHidesAbortedVersionFromOlderSnapshot) {
 }
 
 // 目的：正常提交应用最后一次暂存值、墓碑和事务标记，重复提交没有副作用。
-// 场景：分别走四种隔离级别；RU 已提前写入，其余级别在 commit 前不可见。
+// 场景：读未提交已提前写入，读已提交和可重复读在 commit 前暂存修改。
 TEST_F(TranCommitTest, AppliesWritesAndEndsOnlyOnce) {
   for (auto level : {IsolationLevel::READ_UNOP_COMMITTED,
                      IsolationLevel::READ_OP_COMMITTED,
-                     IsolationLevel::REPEATABLE_READ,
-                     IsolationLevel::SERIALIZABLE}) {
+                     IsolationLevel::REPEATABLE_READ}) {
     const auto suffix = std::to_string(static_cast<int>(level));
     const auto key = "written-" + suffix;
     const auto removed = "deleted-" + suffix;
@@ -6044,11 +6045,11 @@ TEST_F(TranCommitTest, AppliesWritesAndEndsOnlyOnce) {
 
 // 目的：已取消的较新值或墓碑不能阻止旧事务提交；两路内部查询均应过滤。
 // 场景：有效 k@3，旧事务暂存写 k，随后较新 RU 事务写值/墓碑并取消；
-// 取消版本分别在活跃表、冻结表和 SST，覆盖三个暂存型隔离级别。
+// 取消版本分别在活跃表、冻结表和 SST，覆盖读已提交和可重复读。
 TEST_F(TranCommitTest, IgnoresAbortedNewerVersionsAcrossStorage) {
   uint64_t id = 10;
   for (auto level : {IsolationLevel::READ_OP_COMMITTED,
-                     IsolationLevel::REPEATABLE_READ, IsolationLevel::SERIALIZABLE}) {
+                     IsolationLevel::REPEATABLE_READ}) {
     for (int storage = 0; storage < 3; ++storage) {
       for (bool tombstone : {false, true}) {
         SCOPED_TRACE(static_cast<int>(level));
@@ -6112,17 +6113,16 @@ TEST_F(TranCommitTest, StillRejectsValidConflictBelowAbortedVersion) {
   }
 }
 
-// 目的：SERIALIZABLE 的读集校验也使用过滤后的版本，取消的更新不造成虚假冲突。
-// ! SERIALIZABLE（未完整实现）：本例只验证单键读集的回滚过滤。
-// 场景：先缓存有效旧值和不存在；后来 RU 更新/删除旧值并新增缺失 key，再刷盘取消。
-TEST_F(TranCommitTest, SerialReadValidationIgnoresAbortedChanges) {
+// 另一笔读未提交事务刷盘后回滚。新查询要跳过 SST 中的回滚记录，
+// 可重复读仍能读到缓存的旧结果，并提交对其他 key 的修改。
+TEST_F(TranCommitTest, RepeatableReadCommitsAfterFlushedChangesAreAborted) {
   uint64_t id = 10;
   for (bool tombstone : {false, true}) {
     const auto key = "read-" + std::to_string(id);
     const auto missing = "missing-" + std::to_string(id);
     const auto written = "written-" + std::to_string(id);
     engine->put(key, "old", 3);
-    auto reader = make_context(id, engine, manager, IsolationLevel::SERIALIZABLE);
+    auto reader = make_context(id, engine, manager, IsolationLevel::REPEATABLE_READ);
     ASSERT_EQ(reader.get(key), std::make_optional(std::string("old")));
     ASSERT_FALSE(reader.get(missing));
     auto cancelled = make_context(
@@ -6132,6 +6132,11 @@ TEST_F(TranCommitTest, SerialReadValidationIgnoresAbortedChanges) {
     cancelled.put(missing, "cancelled");
     engine->flush();
     ASSERT_TRUE(cancelled.abort());
+    EXPECT_EQ(engine->get(key, 0),
+              std::make_optional(std::make_pair(std::string("old"), uint64_t{3})));
+    EXPECT_FALSE(engine->get(missing, 0));
+    EXPECT_EQ(reader.get(key), "old");
+    EXPECT_FALSE(reader.get(missing));
     reader.put(written, "accepted");
     ASSERT_TRUE(reader.commit());
     EXPECT_EQ(engine->get(written, 0),

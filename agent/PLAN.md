@@ -4,7 +4,7 @@
 
 **目标**　允许一个线程同时持有多笔独立的显式事务，期间也可以直接写入同一个 DB。调用哪个对象决定操作归属。C++ 和 Python 提供读未提交、读已提交、可重复读三个隔离级别，移除实验性的 `SERIALIZABLE`。
 
-**当前步骤**　阶段①和②已完成，当前为 3.1，在 `TranManager::new_tranc()` 中校验隔离级别。用户逐函数写入引擎代码，助手负责相关测试、绑定、验证和文档。旧计划在 0/21 时暂缓，本轮按下面 13 项独立计数。[现状与原方案](STATE.md#当前进度)
+**当前步骤**　阶段①、②及 3.1 已验收。当前为 3.2，移除 `TranContext::commit()` 中实验性的单键读集校验。用户逐函数写入引擎代码，助手负责相关测试、绑定、验证和文档。旧计划在 0/21 时暂缓，本轮按下面 13 项独立计数。[现状与原方案](STATE.md#当前进度)
 
 **预期行为**　同一线程开启 `tx1` 和 `tx2`，用两个事务和一次 `db.put()` 分别写入三个不同的 key。若 `tx1->abort()`、`tx2->commit()` 成功，重开后只能读到第二笔事务和普通写的值。每笔事务由创建线程显式结束。同一个句柄的副本共享同一笔事务。普通批量写入仍按批次分配 ID。
 
@@ -44,12 +44,12 @@
 
 以下四项分别计数，作为一次接口变更同步落地。删除 C++ 枚举时一并处理所有依赖，避免中间版本构建失败或把原来的级别静默降为可重复读。
 
-- [ ] **3.1** [TranManager::new_tranc()](../src/lsm/transation.cpp#L1264) 在分配 ID 前仅接受原有三个受支持的级别。旧数值 3 和其他无效参数抛出 `std::invalid_argument`。[LSM::begin_tran()](../src/lsm/engine.cpp#L1508) 复用该检查。
+- [x] **3.1** [TranManager::new_tranc()](../src/lsm/transation.cpp#L1264) 在分配 ID 前仅接受原有三个受支持的级别。旧数值 3 和其他无效参数抛出 `std::invalid_argument`。[LSM::begin_tran()](../src/lsm/engine.cpp#L1508) 复用该检查。
 - [ ] **3.2** [TranContext::commit()](../src/lsm/transation.cpp#L453) 删除专用读集校验，保留[共用写冲突检查](../src/lsm/transation.cpp#L430)和 [get() 的单键读缓存](../src/lsm/transation.cpp#L319)。
 - [ ] **3.3** [isolation_level_to_string()](../src/lsm/transation.cpp#L23) 和 [IsolationLevel](../include/lsm/transaction.h#L21) 删除实验项，保留其余级别的名称与值。清理事务和引擎头文件、源文件中的实验性注释及无用依赖。
 - [ ] **3.4** [bind_IsolationLevel()](../sdk/kopidb_pybind.cpp#L66) 和 [Python 类型声明](../sdk/kopidb/kopidb/core/__init__.pyi#L9) 同步删除实验入口，验证三个级别、既有拼写别名和 `get_isolation_level()`。
 
-基线中有 38 个 C++ 测试函数引用实验枚举（LSM 29 个，WAL 9 个）。3.1 已调整经 `new_tranc()` 创建事务的 19 个共用用例，将 [WAL 读集用例](../test/test_wal.cpp#L2061) 改为核对可重复读只写 B 时，A 的更新不阻止提交，日志按提交顺序保留两笔记录。其余 18 个直接构造上下文的用例随 3.2 和 3.3 迁移，保留三个级别的覆盖。[LSM 读集用例](../test/test_lsm.cpp#L4214) · [回滚过滤用例](../test/test_lsm.cpp#L6118) · [Python 枚举用例](../sdk/test_sdk.py#L244)
+基线中有 38 个 C++ 测试函数引用实验枚举（LSM 29 个，WAL 9 个）。3.1 已调整经 `new_tranc()` 创建事务的 19 个共用用例，将 [WAL 读集用例](../test/test_wal.cpp#L2061) 改为核对可重复读只写 B 时，A 的更新不阻止提交，日志按提交顺序保留两笔记录。3.2 已迁移 5 个提交用例，覆盖[写入冲突](../test/test_lsm.cpp#L4167)、[首次读取结果不变](../test/test_lsm.cpp#L4212)和[刷盘后回滚](../test/test_lsm.cpp#L6118)。其余 13 个 C++ 用例随 3.3 迁移。3.4 同步[Python 枚举用例](../sdk/test_sdk.py#L244)。
 
 ### ④ 文档与回归
 
@@ -60,7 +60,9 @@
 
 ## 验证记录
 
-2026-12-15 步骤 3.1 预检。已迁移使用公开事务创建路径的测试，保留三个受支持级别的检查。新增 [C++ 非法参数与 ID 检查](../test/test_lsm.cpp#L2821)及 [Python 旧编号检查](../sdk/test_sdk.py#L258)。当前源码下 LSM 38/39、WAL 24/24、Python 15/16，两项失败均因入口仍接受旧编号。C++ 还接受 -1、4，三次调用消耗了三个 ID。临时副本仅在加锁前增加校验，LSM 39/39、WAL 24/24、Python 16/16。仓库引擎待修改。
+2026-12-15 步骤 3.2 预检。迁移提交用例后，当前引擎与只去掉单键读集校验的临时副本分别通过 LSM 62/62、WAL 24/24、Python 16/16。GoogleTest 提示多线程进程中死亡测试使用 fork 的风险，两次均正常结束。仓库内的引擎改动待验收。
+
+2026-12-15 步骤 3.1 已验收。使用 `f9ccdc4` 的源码在独立临时目录重建引擎和 CPython 3.13 扩展，LSM 39/39、WAL 24/24、Python 16/16 通过。[C++ 用例](../test/test_lsm.cpp#L2821)验证拒绝 3、-1、4，不消耗 ID，不遗留活跃事务。[Python 用例](../sdk/test_sdk.py#L258)验证拒绝旧编号 3。
 
 2026-12-15 步骤 2.2 已验收。使用 `da7fe99` 源码在独立临时目录重建并运行阶段②的 C++ 定向测试 39/39、CPython 3.13 测试 16/16。验证结束登记成功后仅移除对应事务，保留读已提交过滤、清库保护和线程归属检查，代码中不再引用线程槽。[A21](AUDIT.md#a21) 已解决。
 

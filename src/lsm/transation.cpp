@@ -450,40 +450,10 @@ bool TranContext::commit(bool test_fail) {
     }
   }
 
-  // 5. 单键读取校验
-  // ! SERIALIZABLE（未完整实现）：当前只有以下校验，不具备完整可串行化保证。
-  // read_map_ 保存本事务第一次读取某个 key 的结果。
-  // 提交时若发现该结果已变化，就取消本事务；不会在读取后一直锁住该 key。
-  //
-  // ! 这里没有记录、验证范围查询条件，不能保证避免幻读。
-  // 例如查询“年龄 > 30”得到 10 条记录，其他事务插入一名 31 岁员工：
-  // 仅检查原先读过的 key，无法发现新增记录使结果变成了 11 条。
-  // TODO: 后续独立补齐范围冲突处理等串行化保证，并验证完整隔离语义。
-  if (!conflict && isolation_level_ == IsolationLevel::SERIALIZABLE) {
-    for (const auto &[key, expected] : read_map_) {
-      auto current = latest_record(key);
-
-      // get() 将墓碑缓存为 nullopt，这里采用相同表示再比较
-      // expected 为 nullopt 也参与比较，
-      // 才能发现“原来不存在的 key，后来被创建了”
-      if (current && current->first.empty())
-        current.reset();
-
-      if (current != expected) {
-        conflict = true;
-        spdlog::warn("TranContext--commit(): Read conflict on key={}, "
-                     "transaction ID={}",
-                     key, tranc_id_);
-
-        break;
-      }
-    }
-  }
-
+  // 5. 如果检测到写入冲突，取消整笔事务，不应用任何暂存修改。
+  // 此时数据仍在 temp_map_ 中，尚未写入数据库，因此无需恢复旧值。
+  // 只需向管理器登记取消状态，并禁止这个事务上下文继续使用。
   if (conflict) {
-    // 冲突时终止整笔事务，取消整笔事务，不应用任何暂存修改
-    // 此时数据仍在 temp_map_ 中，尚未写入数据库，因此无需恢复旧值。
-    // 只需向管理器登记取消状态，并禁止这个事务上下文继续使用。
     manager->add_ready_to_flush_tranc_id(tranc_id_, TransactionState::ABORTED);
 
     isAborted = true;
