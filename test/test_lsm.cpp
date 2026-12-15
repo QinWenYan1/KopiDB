@@ -33,8 +33,6 @@
 
 namespace kopidb {
 
-// ! SERIALIZABLE（未完整实现）：本文件涉及该级别的用例只验证现有的局部行为。
-// 测试通过不代表已验证范围幻读保护或完整可串行化。
 class LSMTest : public ::testing::Test {
 protected:
   // 白盒用例需要指定历史版本，部分用例还要模拟没有管理器的情况。
@@ -2646,15 +2644,14 @@ TEST_F(LSMTest, TranContextDisallowsValueCopiesButAllowsSharedHandles) {
 }
 
 // 目的：新事务应处于未结束状态，并为后续操作保留正确的事务身份和开始记录。
-// 场景：分别创建四种隔离级别的上下文；构造本身不执行读写、提交或 WAL 持久化。
+// 场景：分别创建三种隔离级别的上下文；构造本身不执行读写、提交或 WAL 持久化。
 TEST_F(LSMTest, TranContextConstructorInitializesTransaction) {
   auto engine = std::make_shared<LSMEngine>(test_dir);
   auto manager = std::make_shared<TranManager>(test_dir);
   uint64_t id = 7;
   for (auto level : {IsolationLevel::READ_UNOP_COMMITTED,
                      IsolationLevel::READ_OP_COMMITTED,
-                     IsolationLevel::REPEATABLE_READ,
-                     IsolationLevel::SERIALIZABLE}) {
+                     IsolationLevel::REPEATABLE_READ}) {
     SCOPED_TRACE(static_cast<int>(level));
     auto context = make_context(id, engine, manager, level);
 
@@ -2911,16 +2908,14 @@ TEST_F(LSMTest, NewTransactionConcurrentCreation) {
 
 
 // 目的：暂存型事务的 put 不提前修改引擎，重复写同一 key 时保留最后一次值。
-// 场景：读已提交、可重复读及串行化分支分别修改已有 key 并新增 key；
-//       只检查写入暂存行为，不用尚未完成的 commit 验证隔离级别整体语义。
+// 读已提交和可重复读分别修改已有 key 并新增 key，检查提交前的暂存数据和操作记录。
 TEST_F(LSMTest, TranContextPutStagesWritesAndRecordsOperations) {
   auto engine = std::make_shared<LSMEngine>(test_dir);
   auto manager = bind_test_manager(engine);
   engine->put("existing", "old", 1);
 
   for (auto level : {IsolationLevel::READ_OP_COMMITTED,
-                     IsolationLevel::REPEATABLE_READ,
-                     IsolationLevel::SERIALIZABLE}) {
+                     IsolationLevel::REPEATABLE_READ}) {
     SCOPED_TRACE(static_cast<int>(level));
     auto context = make_context(7, engine, nullptr, level);
     context.put("existing", "first");
@@ -2985,8 +2980,7 @@ TEST_F(LSMTest, TranContextPutRejectsFinishedTransactions) {
   auto manager = bind_test_manager(engine);
   for (auto level : {IsolationLevel::READ_UNOP_COMMITTED,
                      IsolationLevel::READ_OP_COMMITTED,
-                     IsolationLevel::REPEATABLE_READ,
-                     IsolationLevel::SERIALIZABLE}) {
+                     IsolationLevel::REPEATABLE_READ}) {
     for (bool committed : {false, true}) {
       SCOPED_TRACE(static_cast<int>(level));
       SCOPED_TRACE(committed);
@@ -3120,8 +3114,7 @@ TEST_F(LSMTest, TranContextGetOwnWritesOverrideReadCache) {
   auto manager = bind_test_manager(engine);
   engine->put("k", "old", 3);
   for (auto level : {IsolationLevel::READ_OP_COMMITTED,
-                     IsolationLevel::REPEATABLE_READ,
-                     IsolationLevel::SERIALIZABLE}) {
+                     IsolationLevel::REPEATABLE_READ}) {
     SCOPED_TRACE(static_cast<int>(level));
     auto context = make_context(10, engine, nullptr, level);
     EXPECT_EQ(context.get("k"), std::make_optional(std::string("old")));
@@ -3139,22 +3132,18 @@ TEST_F(LSMTest, TranContextGetOwnWritesOverrideReadCache) {
 // 目的：已缓存的结果保持稳定，每个事务各自维护读缓存。
 // 场景：事务 10 先读到 k@3，之后引擎出现同样满足 <=10 的 k@7；
 //       旧事务仍读 k@3，新事务 11 首次读取则选 k@7。
-//       SERIALIZABLE 这里只验证单键缓存规则，不代表验证了完整串行化。
 TEST_F(LSMTest, TranContextGetReadCacheBelongsToEachTransaction) {
   auto engine = std::make_shared<LSMEngine>(test_dir);
   auto manager = bind_test_manager(engine);
-  for (auto level : {IsolationLevel::REPEATABLE_READ,
-                     IsolationLevel::SERIALIZABLE}) {
-    const auto key = "k" + std::to_string(static_cast<int>(level));
-    SCOPED_TRACE(key);
-    engine->put(key, "old", 3);
-    auto first = make_context(10, engine, nullptr, level);
-    EXPECT_EQ(first.get(key), std::make_optional(std::string("old")));
-    engine->put(key, "new", 7);
-    EXPECT_EQ(first.get(key), std::make_optional(std::string("old")));
-    auto second = make_context(11, engine, nullptr, level);
-    EXPECT_EQ(second.get(key), std::make_optional(std::string("new")));
-  }
+  constexpr auto level = IsolationLevel::REPEATABLE_READ;
+  const std::string key = "k";
+  engine->put(key, "old", 3);
+  auto first = make_context(10, engine, nullptr, level);
+  EXPECT_EQ(first.get(key), std::make_optional(std::string("old")));
+  engine->put(key, "new", 7);
+  EXPECT_EQ(first.get(key), std::make_optional(std::string("old")));
+  auto second = make_context(11, engine, nullptr, level);
+  EXPECT_EQ(second.get(key), std::make_optional(std::string("new")));
 }
 
 // 目的：首次未命中和首次读到墓碑，都应缓存为 nullopt。
@@ -3163,25 +3152,21 @@ TEST_F(LSMTest, TranContextGetReadCacheBelongsToEachTransaction) {
 TEST_F(LSMTest, TranContextGetReadCachePreservesMissingResults) {
   auto engine = std::make_shared<LSMEngine>(test_dir);
   auto manager = bind_test_manager(engine);
-  for (auto level : {IsolationLevel::REPEATABLE_READ,
-                     IsolationLevel::SERIALIZABLE}) {
-    const auto suffix = std::to_string(static_cast<int>(level));
-    const auto missing = "missing" + suffix;
-    const auto deleted = "deleted" + suffix;
-    SCOPED_TRACE(suffix);
-    engine->put(deleted, "old", 3);
-    engine->remove(deleted, 7);
-    auto first = make_context(10, engine, nullptr, level);
-    EXPECT_FALSE(first.get(missing).has_value());
-    EXPECT_FALSE(first.get(deleted).has_value());
-    engine->put(missing, "created", 8);
-    engine->put(deleted, "restored", 8);
-    EXPECT_FALSE(first.get(missing).has_value());
-    EXPECT_FALSE(first.get(deleted).has_value());
-    auto second = make_context(11, engine, nullptr, level);
-    EXPECT_EQ(second.get(missing), std::make_optional(std::string("created")));
-    EXPECT_EQ(second.get(deleted), std::make_optional(std::string("restored")));
-  }
+  constexpr auto level = IsolationLevel::REPEATABLE_READ;
+  const std::string missing = "missing";
+  const std::string deleted = "deleted";
+  engine->put(deleted, "old", 3);
+  engine->remove(deleted, 7);
+  auto first = make_context(10, engine, nullptr, level);
+  EXPECT_FALSE(first.get(missing).has_value());
+  EXPECT_FALSE(first.get(deleted).has_value());
+  engine->put(missing, "created", 8);
+  engine->put(deleted, "restored", 8);
+  EXPECT_FALSE(first.get(missing).has_value());
+  EXPECT_FALSE(first.get(deleted).has_value());
+  auto second = make_context(11, engine, nullptr, level);
+  EXPECT_EQ(second.get(missing), std::make_optional(std::string("created")));
+  EXPECT_EQ(second.get(deleted), std::make_optional(std::string("restored")));
 }
 
 // 目的：不缓存查询的分支，每次都能看到引擎当前版本，不固定使用事务开始 ID。
@@ -3220,16 +3205,13 @@ TEST_F(LSMTest, TranContextGetFirstReadRespectsVersionBound) {
   engine->put("k", "v7", 7);
   engine->flush();
   engine->put("k", "v12", 12);
-  for (auto level : {IsolationLevel::REPEATABLE_READ,
-                     IsolationLevel::SERIALIZABLE}) {
-    SCOPED_TRACE(static_cast<int>(level));
-    auto at10 = make_context(10, engine, nullptr, level);
-    auto at4 = make_context(4, engine, nullptr, level);
-    auto at2 = make_context(2, engine, nullptr, level);
-    EXPECT_EQ(at10.get("k"), std::make_optional(std::string("v7")));
-    EXPECT_EQ(at4.get("k"), std::make_optional(std::string("v3")));
-    EXPECT_FALSE(at2.get("k").has_value());
-  }
+  constexpr auto level = IsolationLevel::REPEATABLE_READ;
+  auto at10 = make_context(10, engine, nullptr, level);
+  auto at4 = make_context(4, engine, nullptr, level);
+  auto at2 = make_context(2, engine, nullptr, level);
+  EXPECT_EQ(at10.get("k"), std::make_optional(std::string("v7")));
+  EXPECT_EQ(at4.get("k"), std::make_optional(std::string("v3")));
+  EXPECT_FALSE(at2.get("k").has_value());
 }
 
 // 目的：结束后的事务不能继续 get，即使自己的暂存表里有命中项也不能绕过检查。
@@ -3241,8 +3223,7 @@ TEST_F(LSMTest, TranContextGetRejectsFinishedTransactions) {
   manager->init_new_wal();
   for (auto level : {IsolationLevel::READ_UNOP_COMMITTED,
                      IsolationLevel::READ_OP_COMMITTED,
-                     IsolationLevel::REPEATABLE_READ,
-                     IsolationLevel::SERIALIZABLE}) {
+                     IsolationLevel::REPEATABLE_READ}) {
     for (bool committed : {false, true}) {
       SCOPED_TRACE(static_cast<int>(level));
       SCOPED_TRACE(committed);
@@ -3579,12 +3560,11 @@ TEST_F(TranRemoveTest, FinishedStatePrecedesEmptyKeyValidation) {
 }
 
 // 目的：暂存删除要保留墓碑，覆盖本事务先前的写入和读缓存；提交前不影响引擎。
-// 场景：三个暂存型级别分别删除已有 key、重复删除和删除不存在的 key，
+// 场景：读已提交和可重复读分别删除已有 key、重复删除和删除不存在的 key，
 //       检查 DELETE 记录，并在提交后核对墓碑的真实版本号。
 TEST_F(TranRemoveTest, StagesTombstonesUntilCommit) {
   for (auto level : {IsolationLevel::READ_OP_COMMITTED,
-                     IsolationLevel::REPEATABLE_READ,
-                     IsolationLevel::SERIALIZABLE}) {
+                     IsolationLevel::REPEATABLE_READ}) {
     SCOPED_TRACE(static_cast<int>(level));
     const uint64_t id = 10 + static_cast<int>(level);
     const auto existing = "existing-" + std::to_string(id);
@@ -3652,13 +3632,12 @@ TEST_F(TranRemoveTest, ReadUncommittedDeletesImmediatelyAndKeepsHistory) {
 }
 
 // 目的：同一事务交替 put/remove 时，查询及提交结果取决于最后一次操作。
-// 场景：四种隔离级别分别执行 put→remove→put 和 remove→put→remove，
+// 场景：三种隔离级别分别执行 put→remove→put 和 remove→put→remove，
 //       前者最终保留新值，后者最终保留删除墓碑。
 TEST_F(TranRemoveTest, LastOperationWinsWhenMixedWithPut) {
   for (auto level : {IsolationLevel::READ_UNOP_COMMITTED,
                      IsolationLevel::READ_OP_COMMITTED,
-                     IsolationLevel::REPEATABLE_READ,
-                     IsolationLevel::SERIALIZABLE}) {
+                     IsolationLevel::REPEATABLE_READ}) {
     SCOPED_TRACE(static_cast<int>(level));
     const uint64_t id = 10 + static_cast<int>(level);
     const auto kept = "kept-" + std::to_string(id);
@@ -3688,14 +3667,13 @@ TEST_F(TranRemoveTest, LastOperationWinsWhenMixedWithPut) {
 }
 
 // 目的：事务已提交或已取消后，remove 必须在产生任何副作用之前报错。
-// 场景：四种隔离级别实际执行 commit/abort，再尝试删除已有和不存在的 key；
+// 场景：三种隔离级别实际执行 commit/abort，再尝试删除已有和不存在的 key；
 //       引擎记录、内存大小、操作记录数量及暂存内容都应保持不变。
 TEST_F(TranRemoveTest, RejectsFinishedTransactionsWithoutSideEffects) {
   uint64_t id = 10;
   for (auto level : {IsolationLevel::READ_UNOP_COMMITTED,
                      IsolationLevel::READ_OP_COMMITTED,
-                     IsolationLevel::REPEATABLE_READ,
-                     IsolationLevel::SERIALIZABLE}) {
+                     IsolationLevel::REPEATABLE_READ}) {
     for (bool committed : {false, true}) {
       SCOPED_TRACE(static_cast<int>(level));
       SCOPED_TRACE(committed);
@@ -5855,8 +5833,7 @@ TEST_F(EngineGetRollbackTest, BatchKeepsOrderDuplicatesAndHistoricalVersions) {
 //       暂存清理、重复取消以及结束后的 put/remove/get/commit。
 TEST_F(TranAbortTest, CancelsStagedWritesWithoutChangingDatabase) {
   for (auto level : {IsolationLevel::READ_OP_COMMITTED,
-                     IsolationLevel::REPEATABLE_READ,
-                     IsolationLevel::SERIALIZABLE}) {
+                     IsolationLevel::REPEATABLE_READ}) {
     SCOPED_TRACE(static_cast<int>(level));
     const auto suffix = std::to_string(static_cast<int>(level));
     const auto existing = "existing-" + suffix;
@@ -5893,12 +5870,11 @@ TEST_F(TranAbortTest, CancelsStagedWritesWithoutChangingDatabase) {
 }
 
 // 目的：没有执行过写入的事务也能正常取消，不能要求必须先产生数据记录。
-// 场景：四种隔离级别分别创建空事务，首次取消成功，再次取消返回 false。
+// 场景：三种隔离级别分别创建空事务，首次取消成功，再次取消返回 false。
 TEST_F(TranAbortTest, CancelsEmptyTransactionsOnlyOnce) {
   for (auto level : {IsolationLevel::READ_UNOP_COMMITTED,
                      IsolationLevel::READ_OP_COMMITTED,
-                     IsolationLevel::REPEATABLE_READ,
-                     IsolationLevel::SERIALIZABLE}) {
+                     IsolationLevel::REPEATABLE_READ}) {
     SCOPED_TRACE(static_cast<int>(level));
     auto context = make_context(10 + static_cast<int>(level), engine, manager, level);
     ASSERT_TRUE(context.abort());

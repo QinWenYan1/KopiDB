@@ -243,6 +243,11 @@ class DatabaseTest(unittest.TestCase):
 
     def test_transaction_isolation_levels_and_legacy_names(self):
         levels = kopidb.IsolationLevel
+        # 移除实验级别后，原有三个级别的编号和兼容名称仍然可用。
+        self.assertFalse(hasattr(levels, "SERIALIZABLE"))
+        self.assertEqual(levels(0), levels.READ_UNCOMMITTED)
+        self.assertEqual(levels(1), levels.READ_COMMITTED)
+        self.assertEqual(levels(2), levels.REPEATABLE_READ)
         for spelling, expected in [
             (levels.READ_UNCOMMITTED, levels.READ_UNCOMMITTED),
             (levels.READ_UNOP_COMMITTED, levels.READ_UNCOMMITTED),
