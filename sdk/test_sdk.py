@@ -264,6 +264,46 @@ class DatabaseTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.db.begin_tran(levels(3))
 
+    def test_same_thread_transactions_and_direct_writes_survive_reopen(self):
+        # 同线程两笔事务交错执行。回滚第一笔不能撤销第二笔或普通批量写入。
+        level = kopidb.IsolationLevel.READ_COMMITTED
+        self.db.put("name", "Alice")
+        first = self.db.begin_tran(level)
+        second = self.db.begin_tran(level)
+        first.put("name", "Bob")
+        second.put("city", "Singapore")
+        self.db.put_batch([("theme", "dark"), ("temp", "discard")])
+        self.db.remove("temp")
+        self.assertTrue(first.abort())
+        self.assertTrue(second.commit())
+
+        # Python 事务句柄持有 DB 引用。先释放两个句柄，确保重新打开前旧实例已关闭。
+        del first, second
+        self.reopen()
+        self.assertEqual(self.db.get_batch(["name", "city", "theme", "temp"]),
+                         [("name", "Alice"), ("city", "Singapore"),
+                          ("theme", "dark"), ("temp", None)])
+
+    def test_transaction_rejects_other_thread_without_ending_transaction(self):
+        # 其他线程误用句柄时，C++ 的线程检查应传递为 Python RuntimeError。
+        # 创建线程仍能读取自己的暂存值并提交。
+        from concurrent.futures import ThreadPoolExecutor
+
+        tx = self.db.begin_tran(kopidb.IsolationLevel.REPEATABLE_READ)
+        tx.put("key", "pending")
+        with ThreadPoolExecutor(max_workers=1) as worker:
+            for method, args in [
+                (tx.get, ("key",)), (tx.put, ("key", "unexpected")),
+                (tx.remove, ("key",)), (tx.get_isolation_level, ()),
+                (tx.commit, ()), (tx.abort, ()),
+            ]:
+                with self.subTest(operation=method.__name__):
+                    with self.assertRaises(RuntimeError):
+                        worker.submit(method, *args).result()
+        self.assertEqual(tx.get("key"), "pending")
+        self.assertTrue(tx.commit())
+        self.assertEqual(self.db.get("key"), "pending")
+
 
 if __name__ == "__main__":
     unittest.main()

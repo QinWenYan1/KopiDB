@@ -41,7 +41,6 @@ class TranManager;
 //
 // 每笔事务由创建线程读写，并在该线程上显式提交或回滚
 // 同一线程可以复制事务句柄，所有句柄共享暂存数据和结束状态
-// SERIALIZABLE 的完整隔离保证仍待实
 class TranContext {
   friend class TranManager;
   // 白盒测试需要构造指定 ID 的事务
@@ -113,7 +112,6 @@ public:
   void reset_after_clear();
   void init_new_wal();
   void set_engine(std::shared_ptr<LSMEngine> engine);
-  // ! SERIALIZABLE（未完整实现）：允许创建上下文，不代表已提供完整隔离保证
   std::shared_ptr<TranContext> new_tranc(const IsolationLevel &isolation_level);
 
   uint64_t getNextTransactionId();

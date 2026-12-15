@@ -39,7 +39,6 @@ inline std::string isolation_level_to_string(const IsolationLevel &level) {
 // isolation level, tranc_id, 和 operation
 // isCommited、isAborted 已在头文件中默认初始化为 false
 // 几个容器也会自动构造为空
-// ! SERIALIZABLE（未完整实现）：这里只保存所选级别，相关分支仍为实验性实现。
 TranContext::TranContext(uint64_t tranc_id, std::shared_ptr<LSMEngine> engine,
                          std::shared_ptr<TranManager> tranManager,
                          const enum IsolationLevel &isolation_level)
@@ -172,7 +171,6 @@ void TranContext::put(const std::string &key, const std::string &value) {
   } else {
     // 暂存在自己的上下文中，其他事务无法通过引擎读取这次修改
     // 重复修改同一个 key 时，暂存表保留最后一次写入的值
-    // ! SERIALIZABLE（未完整实现）：同样走暂存路径，不为读过的 key
     // 或范围持有事务锁。
     temp_map_.insert_or_assign(key, value);
     spdlog::trace("TranContext--put: stored in temp map, tranc_id={}",
@@ -244,8 +242,6 @@ void TranContext::remove(const std::string &key) {
   // 不能用 temp_map_.erase(key)：
   // 那会丢失删除意图，随后 get 可能重新读到数据库中的旧值。
   // 保留墓碑后，本事务 get 返回不存在，commit 再应用这次删除。
-  //
-  // SERIALIZABLE（未完整实现）：这里仅暂存删除，不阻塞其他事务对读取范围的修改。
   temp_map_.insert_or_assign(key, std::string{});
   spdlog::trace("TranContext--{}: remove({}) stored in temp map",
                 isolation_level_to_string(isolation_level_), key);
@@ -285,13 +281,13 @@ std::optional<std::string> TranContext::get(const std::string &key) {
     return pending->second;
   }
 
-  // 3. 根据“正在读取的事务”的隔离级别确定要求
+  // 3. 根据当前事务的隔离级别决定是否过滤未提交版本。
   //
-  // 读未提交允许读取其他活跃事务的记录，因此传 false
-  // 读已提交、可重复读及当前 SERIALIZABLE 分支传 true
-  // 让 Engine 在查找过程中排除活跃事务的记录
-  // 无论传什么，已经回滚的记录都会被排除
-  // 读已提交和可重复读传 true 
+  // 读未提交：允许读取其他活跃事务的记录，因此传 false。
+  // 读已提交和可重复读：传 true，跳过其他活跃事务的记录，
+  // 继续寻找符合条件的已提交版本。
+  //
+  // 所有隔离级别都必须排除已回滚的版本。
   const bool require_committed =
       isolation_level_ != IsolationLevel::READ_UNOP_COMMITTED;
 
@@ -310,7 +306,6 @@ std::optional<std::string> TranContext::get(const std::string &key) {
     query = engine_->get(key, 0, require_committed);
   } else {
     // 5. RR 保持同一个 key 的首次读取结果
-    // ! SERIALIZABLE（未完整实现）：当前也复用这套单键缓存。
     // 不记录范围查询条件，不能据此保证范围结果不出现幻读。
     auto cached = read_map_.find(key);
     if (cached != read_map_.end()) {
@@ -328,7 +323,7 @@ std::optional<std::string> TranContext::get(const std::string &key) {
   }
 
   // 6. Engine 已将最终胜出的墓碑转换成 nullopt
-  // 对外只返回 value，真实版本号仍保留在读缓存中
+  // 对外只返回 value，版本号由存储层用于选择可见记录。
   // 供需要验证读取版本的提交逻辑使用
   if (!query.has_value()) {
     spdlog::trace("TranContext--get({}): returned no value", key);
@@ -549,7 +544,6 @@ bool TranContext::commit(bool test_fail) {
 
 // 取消事务：按需写出 ROLLBACK → 登记回滚 → 清理上下文
 // 已经写入存储层的版本由回滚名单过滤，不在这里恢复旧值
-// SERIALIZABLE（未完整实现）：同样沿用通用取消流程，不代表已具备完整隔离保证。
 bool TranContext::abort() {
   // 只有创建线程能取消事务。先检查线程，避免外线程登记回滚并清掉暂存修改。
   require_owner_thread(__func__);
@@ -642,7 +636,6 @@ bool TranContext::abort() {
 enum IsolationLevel TranContext::get_isolation_level() {
   // 查询事务的隔离级别也由创建线程执行
   require_owner_thread(__func__);
-  // SERIALIZABLE 当前可被选中，完整隔离能力仍待验收
   return isolation_level_;
 }
 
@@ -1225,7 +1218,6 @@ uint64_t TranManager::get_checkpoint_tranc_id() {
 
 // Lab 5.2 事务上下文分配
 // 分配 ID → 创建上下文 → 登记到管理器 → 返回上下文
-// SERIALIZABLE（未完整实现）：允许创建实验性上下文，但未提供完整的串行化调度。
 std::shared_ptr<TranContext>
 TranManager::new_tranc(const IsolationLevel &isolation_level) {
   spdlog::debug("TranManager--new_tranc(): Creating new transaction with "
