@@ -28,6 +28,12 @@
 
 **当前先讨论新版 C++ 和 Python API。** 用户希望保留两端 SDK 的新版发布任务。事务接口简化已验收，本次变更尚未随新版 SDK 交付。
 
+2026-12-16 SDK 接口设计仍在讨论，以下改动尚未实施。
+
+1. 已确认。C++ 与 Python 只保留 `READ_UNCOMMITTED`、`READ_COMMITTED`、`REPEATABLE_READ`，沿用编号 0、1、2。彻底移除旧拼写，不提供兼容别名。发布时说明旧调用方需要改名。
+2. 待讨论。是否将 C++ `commit(true)` 限于恢复测试。
+3. 已确认。将 C++ `TranContext` 的八个公开数据成员改为私有，提供只读 `get_tranc_id()`，沿用 `get_isolation_level()`。
+
 | 事项 | 当前状态 | 下一步 |
 | --- | --- | --- |
 | 新版 C++ SDK | 待发布，现有版本配置见 [xmake.lua](../xmake.lua#L3) | 核对公开接口、旧调用方的迁移影响和预编译包交付范围。 |
