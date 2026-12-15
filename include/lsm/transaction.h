@@ -21,9 +21,7 @@ namespace kopidb {
 enum class IsolationLevel {
   READ_UNOP_COMMITTED,
   READ_OP_COMMITTED,
-  REPEATABLE_READ,
-  // ! SERIALIZABLE（未完整实现）：仅有单键缓存及提交验证，不保证范围幻读保护。
-  SERIALIZABLE
+  REPEATABLE_READ
 };
 
 enum class TransactionState { OP_COMMITTED, ABORTED };

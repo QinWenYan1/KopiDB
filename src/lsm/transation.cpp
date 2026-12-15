@@ -28,9 +28,6 @@ inline std::string isolation_level_to_string(const IsolationLevel &level) {
     return "READ_OP_COMMITTED";
   case IsolationLevel::REPEATABLE_READ:
     return "REPEATABLE_READ";
-  case IsolationLevel::SERIALIZABLE:
-    // ! SERIALIZABLE（未完整实现）：仅返回级别名称，不表示已具备完整隔离保证。
-    return "SERIALIZABLE";
   default:
     return "UNKNOWN";
   }
@@ -294,8 +291,7 @@ std::optional<std::string> TranContext::get(const std::string &key) {
   // 读已提交、可重复读及当前 SERIALIZABLE 分支传 true
   // 让 Engine 在查找过程中排除活跃事务的记录
   // 无论传什么，已经回滚的记录都会被排除
-  // !
-  // SERIALIZABLE（未完整实现）：排除未提交版本只是读取条件，不等于完整串行化。
+  // 读已提交和可重复读传 true 
   const bool require_committed =
       isolation_level_ != IsolationLevel::READ_UNOP_COMMITTED;
 
