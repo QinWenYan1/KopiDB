@@ -171,7 +171,6 @@ void TranContext::put(const std::string &key, const std::string &value) {
   } else {
     // 暂存在自己的上下文中，其他事务无法通过引擎读取这次修改
     // 重复修改同一个 key 时，暂存表保留最后一次写入的值
-    // 或范围持有事务锁。
     temp_map_.insert_or_assign(key, value);
     spdlog::trace("TranContext--put: stored in temp map, tranc_id={}",
                   tranc_id_);
@@ -324,7 +323,6 @@ std::optional<std::string> TranContext::get(const std::string &key) {
 
   // 6. Engine 已将最终胜出的墓碑转换成 nullopt
   // 对外只返回 value，版本号由存储层用于选择可见记录。
-  // 供需要验证读取版本的提交逻辑使用
   if (!query.has_value()) {
     spdlog::trace("TranContext--get({}): returned no value", key);
     return std::nullopt;
