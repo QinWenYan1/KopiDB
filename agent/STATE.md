@@ -26,13 +26,14 @@
 
 ## 后续事项
 
-**当前先讨论新版 C++ 和 Python API。** 用户希望保留两端 SDK 的新版发布任务。事务接口简化已验收，本次变更尚未随新版 SDK 交付。
+**已确认先发布新版 SDK，再开展无锁 SkipList 开发。** C++ 和 Python SDK 统一为 `v0.2.0`，共用一次 GitHub Release。两个预编译包均面向 macOS arm64，Python wheel 面向 CPython 3.13。事务接口简化已验收，尚未随新版 SDK 交付。
 
-2026-12-16 SDK 接口设计仍在讨论，以下改动尚未实施。
+2026-12-16 已确认以下四项 SDK 接口设计，尚未实施。
 
-1. 已确认。C++ 与 Python 只保留 `READ_UNCOMMITTED`、`READ_COMMITTED`、`REPEATABLE_READ`，沿用编号 0、1、2。彻底移除旧拼写，不提供兼容别名。发布时说明旧调用方需要改名。
-2. 待讨论。是否将 C++ `commit(true)` 限于恢复测试。
-3. 已确认。将 C++ `TranContext` 的八个公开数据成员改为私有，提供只读 `get_tranc_id()`，沿用 `get_isolation_level()`。
+1. C++ 与 Python 只保留 `READ_UNCOMMITTED`、`READ_COMMITTED`、`REPEATABLE_READ`，沿用编号 0、1、2。彻底移除旧拼写，不提供兼容别名。发布时说明旧调用方需要改名。
+2. C++ 只公开无参 `commit()`，与 Python 一致。恢复测试通过测试辅助类调用私有的 `commit_impl(bool test_fail)`。保留现有行为，只有暂存型事务在测试开关开启时跳过数据应用和完成标记，读未提交仍正常结束。
+3. 将 C++ `TranContext` 的八个公开数据成员改为私有，提供只读 `get_tranc_id()`，沿用 `get_isolation_level()`。白盒测试复用第 2 项的测试辅助类。
+4. Python SDK 支持 `with db.begin_tran(level) as tx:`，保留手动提交和回滚。正常退出时自动提交，业务异常离开代码块时尝试回滚并保留原异常信息。自动提交遇到写冲突时抛出异常，提交过程本身抛出的异常直接向外传播，不自动追加回滚。此功能在 Python 层实现。
 
 | 事项 | 当前状态 | 下一步 |
 | --- | --- | --- |
@@ -40,7 +41,7 @@
 | 新版 Python SDK | 待发布，现有版本配置见 [pyproject.toml](../sdk/kopidb/pyproject.toml#L7) | 核对 Python 接口、类型声明及 wheel 交付范围。 |
 | 无锁 SkipList | 待讨论，尚未选入新计划 | 保留用户的并发优化方向。MemTable 并发优化和多线程基准留待讨论，不自动立项。 |
 
-用户原先提出先做无锁 SkipList、再发布新版 SDK，随后指定先讨论 API。先发布两个 SDK、统一为 `v0.2.0` 是助手的建议，尚未得到用户确认。讨论顺序不改变执行顺序，也不授权发布。
+版本配置尚未更新，实际发布由用户执行。
 
 ## 历史进度
 
