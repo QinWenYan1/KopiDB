@@ -20,7 +20,9 @@ KopiDB 是类 RocksDB 的教学级 LSM-tree KV 存储引擎（C++20），沿 [ti
 | [docs/coverage.md](docs/coverage.md)、[docs/Sst_visualize_tool.md](docs/Sst_visualize_tool.md) | 手动开发工具的使用方法和适用范围。 |
 | [docs/packaging.md](docs/packaging.md) | KopiDB 构建、打包与 SDK 接入设计，面向维护者；使用步骤见 README，进度见 STATE/PLAN。 |
 
-继续 Lab 前先读 STATE 和 PLAN，确认当前阶段及尚未验收的内容。代码与记录不一致时先核对代码，再更新记录；遵循用户在当前会话中的明确要求。
+接手项目、恢复上下文或切换任务时，先查看 `agent/` 的目录和变更。读 [STATE 的当前进度](agent/STATE.md#当前进度)、[后续事项](agent/STATE.md#next-work)、[全局排期](agent/STATE.md#全局排期与延期事项)和 [PLAN](agent/PLAN.md)，再核对 [AUDIT 索引](agent/AUDIT.md#问题索引)与相关条目。根据任务读取对应的 Skill，涉及性能结论时核对 `agent/benchmarks/` 中的原始记录。长文件按章节读取，输出截断时补读遗漏的相关部分。
+
+**回答“下一步”、结束或替换计划前**，按[跨轮任务核对](agent/skills/goal-to-plan/SKILL.md#handoff)逐项核对用户交代过的后续工作。计划内还有下一项时按原顺序推进。计划已完成时，先说明当前讨论重点和仍待安排的相关交付，再给建议。用户最新的明确要求优先，项目现状以核对过的代码和交付证据为准。
 
 README 是面向使用者的简洁入口：默认 `README.md` 为中文，`README.en.md` 为对应英文首页，`README.zh-CN.md` 只保留旧链接入口。阅读顺序是认识项目、下载接入、最小示例、文档导航、优化简介、学习资料和鸣谢。保留 logo、带图标的目录、必要使用限制，以及 tiny-lsm 代码框架和教程来源；不把内部状态记录放在首页。
 
