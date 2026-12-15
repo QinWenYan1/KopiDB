@@ -96,6 +96,8 @@ cmake --build build
 - 示例数据位于运行目录的 `my-data/`。默认使用不需要配置文件，首次运行可能打印默认配置提示；WiscKey 默认关闭。
 - 自定义参数时，将 [config.toml](https://github.com/QinWenYan1/KopiDB/blob/main/config.toml) 放到程序的工作目录。
 
-For transactions, iteration and usage constraints, see the [English overview](https://github.com/QinWenYan1/KopiDB/blob/main/README.en.md) or [中文使用手册](https://github.com/QinWenYan1/KopiDB/blob/main/docs/usage.md). `SERIALIZABLE` remains experimental and does not provide complete serializable isolation.
+## 🧵 Transactions / 事务
 
-事务、遍历及使用约定见上述手册。`SERIALIZABLE` 尚未提供完整可串行化保证。
+This SDK supports read uncommitted, read committed, and repeatable read. One thread may open multiple transactions. Use and finish each transaction on its creating thread. Direct writes through `db` survive a transaction rollback. See the [English overview](https://github.com/QinWenYan1/KopiDB/blob/main/README.en.md#concurrency-and-transactions).
+
+本 SDK 支持读未提交、读已提交和可重复读。同一线程可以开启多笔事务，每笔事务都要由创建线程操作并结束。直接通过 `db` 写入的数据不会随事务回滚。详见[中文使用手册](https://github.com/QinWenYan1/KopiDB/blob/main/docs/usage.md#concurrency-and-transactions)。

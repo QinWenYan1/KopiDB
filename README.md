@@ -19,6 +19,7 @@ KopiDB 是一个用于学习与实验的 **C++20 嵌入式 LSM-tree KV 数据库
 - [🐍 Python 快速开始](#python-sdk)
 - [📦 C++ 快速开始](#download-and-use)
 - [💻 最小使用示例](#cpp-example)
+  - [🧵 事务与线程](#concurrency-and-transactions)
 - [📚 文档导航](#tools-and-docs)
 - [⚡ 优化记录](#optimizations)
 - [📖 LSM 与学习资料](#learning-docs)
@@ -120,13 +121,14 @@ int main() {
 <a id="concurrency-and-transactions"></a>
 <a id="choosing-read-write-mode"></a>
 
-**事务与线程** 每个线程同时最多开启一笔显式事务。事务由创建它的线程读写，并在该线程上调用 `commit()` 或 `abort()` 结束。这两条约定适用于所有隔离级别，已发布的 SDK 尚未强制检查。多个线程可以共享同一个 DB。
+### 🧵 事务与线程
 
-在 C++ 中，`auto alias = tx;` 会复制 `begin_tran()` 返回的句柄。两个句柄指向同一笔事务，都只能由创建线程使用。通过 `alias` 成功提交或回滚后，也不能再用 `tx` 读写这笔事务。当前源码禁止按值复制或移动 `TranContext` 对象。
+多个线程可以共享同一个 DB。同一线程可以同时开启多笔事务，每笔事务只能由创建它的线程读写并调用 `commit()` 或 `abort()` 结束。
 
-公开写入接口拒绝空 key，`put`/`put_batch` 拒绝空 value，删除请用 `remove`。同一迭代器应串行使用。`SERIALIZABLE` 尚未完整实现。普通查询允许看到其他读未提交事务的修改。更多事务和持久性说明见[使用手册](docs/usage.md#concurrency-and-transactions)。
+- **操作归属**　用 `tx->put()` 写入当前事务。直接调用 `db.put()` 会独立写入，`tx->abort()` 不会撤销它。
+- **读取与删除**　普通查询可能看到读未提交事务的修改。写入时 key 和 value 都不能为空，删除请用 `remove()`。同一个迭代器应串行使用。
 
-完整的事务回滚、批量操作和有序遍历示例见[五类 API 用法](docs/usage.md#cpp-example)。
+当前源码支持读未提交、读已提交和可重复读，已移除实验性的 `SERIALIZABLE`。从已发布的 SDK 升级时请查看[事务用法与版本差异](docs/usage.md#concurrency-and-transactions)。回滚、批量操作和遍历见[完整示例](docs/usage.md#cpp-example)。
 
 <a id="tools-and-docs"></a>
 

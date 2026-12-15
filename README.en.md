@@ -19,6 +19,7 @@ KopiDB is an **embedded LSM-tree key-value database in C++20**, built for learni
 - [🐍 Python Quick Start](#python-sdk)
 - [📦 C++ Quick Start](#download-and-use)
 - [💻 Minimal Example](#cpp-example)
+  - [🧵 Transactions and Threads](#concurrency-and-transactions)
 - [📚 Documentation](#tools-and-docs)
 - [⚡ Optimization Notes](#optimizations)
 - [📖 LSM and Learning Resources](#learning-docs)
@@ -120,13 +121,14 @@ Data is stored in `my-data/` under the application's working directory. No confi
 <a id="concurrency-and-transactions"></a>
 <a id="choosing-read-write-mode"></a>
 
-**Transactions and threads.** Keep at most one explicit transaction active per thread. Read, write, and call `commit()` or `abort()` on the thread that created it. These rules apply at every isolation level. Released SDKs do not yet enforce them. Multiple threads can share a DB instance.
+### 🧵 Transactions and threads
 
-In C++, `auto alias = tx;` copies the handle returned by `begin_tran()`. Both handles refer to the same transaction and must be used on its creating thread. Committing or aborting through either handle ends the transaction for both. The current source disables copying and moving the `TranContext` object itself.
+Multiple threads can share a DB instance. One thread can have several active transactions. Only the thread that created a transaction may use it and end it with `commit()` or `abort()`.
 
-Public writes reject empty keys, and `put`/`put_batch` reject empty values. Use `remove` for deletion. Use each iterator serially. `SERIALIZABLE` is incomplete. Ordinary reads can see changes from active read-uncommitted transactions. See the [usage manual](docs/usage.md#concurrency-and-transactions) for isolation, concurrency, and persistence details.
+- **Transaction scope** — Use `tx->put()` to write within a transaction. A direct `db.put()` commits independently and survives `tx->abort()`.
+- **Reads and deletes** — Ordinary reads may see pending changes from read-uncommitted transactions. Writes require nonempty keys and values. Use `remove()` for deletion. Use each iterator serially.
 
-The [complete API example](docs/usage.md#cpp-example) also demonstrates rollback, batch operations, and ordered iteration.
+The current source supports read uncommitted, read committed, and repeatable read. It removes the experimental `SERIALIZABLE` option. When upgrading from a released SDK, review [transaction usage and version differences](docs/usage.md#concurrency-and-transactions). The [complete example](docs/usage.md#cpp-example) covers rollback, batches, and iteration.
 
 <a id="tools-and-docs"></a>
 

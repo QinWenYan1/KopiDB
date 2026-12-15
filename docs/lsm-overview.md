@@ -55,7 +55,7 @@ LSM 架构常见于以下写密集负载：
 - 流计算状态后端，例如 Flink、Kafka Streams 内嵌 RocksDB。
 - 上层数据库的底层存储引擎，例如 TiKV、MyRocks、Cassandra、HBase 等基于或受到 LSM 设计影响的系统。
 
-这些是 **LSM 架构的一般应用场景**。KopiDB 是用于学习数据库实现的实验项目；完整并发支持、断电及持久化中途失败的恢复保障仍在完善中，`SERIALIZABLE` 也尚未完整实现。当前 API 行为与保证范围见[使用指南](usage.md#choosing-read-write-mode)。
+这些是 **LSM 架构的一般应用场景**。KopiDB 是用于学习数据库实现的实验项目，完整并发支持、断电及持久化中途失败的恢复保障仍在完善中。当前源码支持读未提交、读已提交和可重复读，具体保证见[使用指南](usage.md#choosing-read-write-mode)。
 
 <a id="learning-docs"></a>
 
