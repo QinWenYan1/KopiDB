@@ -289,12 +289,12 @@ std::optional<std::string> TranContext::get(const std::string &key) {
   //
   // 所有隔离级别都必须排除已回滚的版本。
   const bool require_committed =
-      isolation_level_ != IsolationLevel::READ_UNOP_COMMITTED;
+      isolation_level_ != IsolationLevel::READ_UNCOMMITTED;
 
   std::optional<std::pair<std::string, uint64_t>> query;
 
-  if (isolation_level_ == IsolationLevel::READ_UNOP_COMMITTED ||
-      isolation_level_ == IsolationLevel::READ_OP_COMMITTED) {
+  if (isolation_level_ == IsolationLevel::READ_UNCOMMITTED ||
+      isolation_level_ == IsolationLevel::READ_COMMITTED) {
     // 4. RU / RC 每次重新查询，不复用此前的读取结果。
     //
     // 版本上限传 0，允许看到后来产生的版本：

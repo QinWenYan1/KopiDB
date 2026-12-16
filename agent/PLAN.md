@@ -29,8 +29,8 @@
 - [x] **1.1** [IsolationLevel](../include/lsm/transaction.h#L21) 只定义 `READ_UNCOMMITTED = 0`、`READ_COMMITTED = 1`、`REPEATABLE_READ = 2`，不保留旧别名。
 - [x] **1.2** [isolation_level_to_string()](../src/lsm/transation.cpp#L24) 同步分支与日志中的名称。
 - [x] **1.3** [TranContext::put()](../src/lsm/transation.cpp#L151) 更新读未提交判断，保留立即写入路径。
-- [ ] **1.4** [TranContext::remove()](../src/lsm/transation.cpp#L220) 更新判断和[删除日志](../src/lsm/transation.cpp#L233)，保留墓碑处理。
-- [ ] **1.5** [TranContext::get()](../src/lsm/transation.cpp#L291) 更新两个级别的名字，保留已提交过滤和可重复读缓存。
+- [x] **1.4** [TranContext::remove()](../src/lsm/transation.cpp#L220) 更新判断和[删除日志](../src/lsm/transation.cpp#L233)，保留墓碑处理。
+- [ ] **1.5** [TranContext::get()](../src/lsm/transation.cpp#L291-L297) 更新两个级别的名字，保留已提交过滤和可重复读缓存。
 - [ ] **1.6** [TranContext::commit()](../src/lsm/transation.cpp#L416) 本步只换立即写入分支的枚举名。
 - [ ] **1.7** [TranContext::abort()](../src/lsm/transation.cpp#L567) 更新读未提交判断，保留回滚行为。
 - [ ] **1.8** [TranManager::new_tranc()](../src/lsm/transation.cpp#L1231) 更新合法级别检查，保持检查顺序。
@@ -83,6 +83,8 @@
 <!-- /plan-progress -->
 
 ## 执行记录
+
+2026-12-16 步骤 1.4 已通过源码检查。对比 `72e728c` 与上一提交，`remove()` 已改用 `READ_UNCOMMITTED`，日志按隔离级别和 key 顺序传参。写 WAL、立即删除及暂存墓碑的逻辑未变。联编及单元测试待步骤 1.10。
 
 2026-12-16 步骤 1.2、1.3 已通过源码检查。复核 `1d1ff3f`，两处旧日志拼写已修正，三个分支均返回对应名称，默认值仍为 `UNKNOWN`。对比上一提交，`put()` 只替换了读未提交的枚举名，写入逻辑不变。联编及单元测试待步骤 1.10。
 
