@@ -2608,7 +2608,7 @@ WISCKEY_VALUE_THRESHOLD = )toml" << target_threshold << '\n';
 
     {
       LSM db(data_dir.string());
-      auto first = db.begin_tran(IsolationLevel::READ_OP_COMMITTED);
+      auto first = db.begin_tran(IsolationLevel::READ_COMMITTED);
       first_id = first->tranc_id_;
       const std::vector<std::pair<std::string, size_t>> records{
           {"a_versioned", 65}, {"b_deleted", 128}, {"c_twelve", 12},
@@ -2633,7 +2633,7 @@ WISCKEY_VALUE_THRESHOLD = )toml" << target_threshold << '\n';
       db.flush_all();
       ASSERT_EQ(count_level(data_dir, 0), 1u);
 
-      auto second = db.begin_tran(IsolationLevel::READ_OP_COMMITTED);
+      auto second = db.begin_tran(IsolationLevel::READ_COMMITTED);
       second_id = second->tranc_id_;
       latest["a_versioned"] = {binary_value(128, 2), second_id};
       latest["c_twelve"] = {binary_value(12, 2), second_id};
@@ -2646,7 +2646,7 @@ WISCKEY_VALUE_THRESHOLD = )toml" << target_threshold << '\n';
       second_snapshot = latest;
 
       // RU 已写入存储的取消版本也参与后续合并，但查询必须继续跳过它。
-      auto cancelled = db.begin_tran(IsolationLevel::READ_UNOP_COMMITTED);
+      auto cancelled = db.begin_tran(IsolationLevel::READ_UNCOMMITTED);
       const uint64_t cancelled_id = cancelled->tranc_id_;
       cancelled->put("a_versioned", binary_value(200, 3));
       ASSERT_TRUE(cancelled->abort());

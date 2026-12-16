@@ -6,8 +6,6 @@ class IsolationLevel(Enum):
     READ_UNCOMMITTED = 0
     READ_COMMITTED = 1
     REPEATABLE_READ = 2
-    READ_UNOP_COMMITTED = READ_UNCOMMITTED
-    READ_OP_COMMITTED = READ_COMMITTED
 
 
 class TwoMergeIterator:

@@ -12,8 +12,8 @@
 
 | 阶段 | 任务与改动 | 验收标准 | 状态 |
 | --- | --- | --- | --- |
-| ① 统一隔离级别 | 修改 `IsolationLevel`、事务调用点和 Python 绑定，两端使用相同的三个名称。 | 编号 0、1、2 与读取行为保持一致，旧别名不可用，无效编号仍在分配 ID 前拒绝。 | 进行中 |
-| ② 简化提交入口 | 公开 `commit()`，将恢复测试开关移到私有 `commit_impl()`。 | 普通用户不能传测试参数。原有写冲突、重启恢复及读未提交的完成标记测试通过。 | 待开始 |
+| ① 统一隔离级别 | 修改 `IsolationLevel`、事务调用点和 Python 绑定，两端使用相同的三个名称。 | 编号 0、1、2 与读取行为保持一致，旧别名不可用，无效编号仍在分配 ID 前拒绝。 | 已完成 |
+| ② 简化提交入口 | 公开 `commit()`，将恢复测试开关移到私有 `commit_impl()`。 | 普通用户不能传测试参数。原有写冲突、重启恢复及读未提交的完成标记测试通过。 | 进行中 |
 | ③ 封装事务状态 | 新增 `get_tranc_id()`，迁移 `LSM::begin_tran()` 和测试后，将八个成员设为私有。 | 用户可查询 ID 和隔离级别，无法直接改写内部状态。创建线程检查及白盒测试保留。 | 待开始 |
 | ④ Python 自动结束事务 | 在 `api.py` 添加 `__enter__()` 和 `__exit__()`，保留手动用法。 | 正常退出提交，业务异常触发回滚，写冲突可见，提交异常不会触发二次结束。 | 待开始 |
 | ⑤ 回归与升级说明 | 对齐版本配置，重建并回归两端，同步双语首页和接入文档。 | 常规回归通过，示例与真实 API 一致，旧调用方能找到迁移办法。 | 待开始 |
@@ -33,15 +33,15 @@
 - [x] **1.5** [TranContext::get()](../src/lsm/transation.cpp#L291-L297) 更新两个级别的名字，保留已提交过滤和可重复读缓存。
 - [x] **1.6** [TranContext::commit()](../src/lsm/transation.cpp#L416-L419) 本步只换立即写入分支的枚举名。
 - [x] **1.7** [TranContext::abort()](../src/lsm/transation.cpp#L569-L573) 更新读未提交判断，保留回滚行为。
-- [ ] **1.8** [TranManager::new_tranc()](../src/lsm/transation.cpp#L1237-L1242) 更新合法级别检查，保持检查顺序。
-- [ ] **1.9** [bind_IsolationLevel()](../sdk/kopidb_pybind.cpp#L66) 直接绑定新枚举，同步 [Python 类型声明](../sdk/kopidb/kopidb/core/__init__.pyi#L5)，删除两处旧别名。
-- [ ] **1.10** 迁移 [LSM](../test/test_lsm.cpp)、[WAL](../test/test_wal.cpp)、[Compact](../test/test_compact.cpp)、[WiscKey](../test/test_wisckey.cpp) 及 [Python 枚举用例](../sdk/test_sdk.py#L244)。重建后验证三种级别可创建和查询，旧名不可用，旧编号 3 仍被拒绝。
+- [x] **1.8** [TranManager::new_tranc()](../src/lsm/transation.cpp#L1237-L1242) 更新合法级别检查，保持检查顺序。
+- [x] **1.9** [bind_IsolationLevel()](../sdk/kopidb_pybind.cpp#L66) 直接绑定新枚举，同步 [Python 类型声明](../sdk/kopidb/kopidb/core/__init__.pyi#L5)，删除两处旧别名。
+- [x] **1.10** 迁移 [LSM](../test/test_lsm.cpp)、[WAL](../test/test_wal.cpp)、[Compact](../test/test_compact.cpp)、[WiscKey](../test/test_wisckey.cpp) 及 [Python 枚举用例](../sdk/test_sdk.py#L244)。重建后验证三种级别可创建和查询，旧名不可用，旧编号 3 仍被拒绝。
 
 ### ② 简化提交入口
 
-- [ ] **2.1** 新增私有 `TranContext::commit_impl(bool test_fail)`，承接[原提交实现](../src/lsm/transation.cpp#L340)。保留线程检查、冲突判断、写日志和结束登记。仅测试开关开启且事务采用暂存写时，才跳过数据应用与完成标记。
+- [ ] **2.1** 新增私有 `TranContext::commit_impl(bool test_fail)`，承接[原提交实现](../src/lsm/transation.cpp#L341)。保留线程检查、冲突判断、写日志和结束登记。仅测试开关开启且事务采用暂存写时，才跳过数据应用与完成标记。
 - [ ] **2.2** 将[公开声明](../include/lsm/transaction.h#L65)改为 `bool commit()`，实现只调用 `commit_impl(false)`。与 2.1 一并接通。复核 [bind_TranContext()](../sdk/kopidb_pybind.cpp#L48) 已使用无参入口。
-- [ ] **2.3** 在 [TranContext](../include/lsm/transaction.h#L44) 声明测试友元，在 `test/transaction_test_access.h` 定义测试辅助类。拟用 `TranContextTestAccess::commit_for_recovery_test()` 调用私有实现，迁移 [LSM 的 8 处](../test/test_lsm.cpp#L4295)和 [WAL 的 4 处](../test/test_wal.cpp#L1918)调用及相关注释。辅助类定义只放在测试目录。
+- [ ] **2.3** 在 [TranContext](../include/lsm/transaction.h#L44) 声明测试友元，在 `test/transaction_test_access.h` 定义测试辅助类。拟用 `TranContextTestAccess::commit_for_recovery_test()` 调用私有实现，迁移 [LSM 的 8 处](../test/test_lsm.cpp#L4309)和 [WAL 的 4 处](../test/test_wal.cpp#L1918)调用及相关注释。辅助类定义只放在测试目录。
 - [ ] **2.4** 验证外部调用只支持无参提交。覆盖正常提交、重复结束、写冲突、缺失组件、日志失败、暂存数据重启恢复和读未提交正常完成。沿用 [Python 参数检查](../sdk/test_sdk.py#L237)。
 
 ### ③ 封装事务状态
@@ -83,6 +83,10 @@
 <!-- /plan-progress -->
 
 ## 执行记录
+
+2026-12-16 阶段①已验收。步骤 1.8 复核 `65bb5e9`，非法编号仍在加锁和分配 ID 前拒绝。步骤 1.9、1.10 同步绑定、类型声明和四个测试文件的 212 处引用。新增 [C++ 编号用例](../test/test_lsm.cpp#L2817)，保留[非法编号不消耗 ID](../test/test_lsm.cpp#L2832)的断言。用新扩展检查 Python 枚举成员与类型声明逐项一致，旧别名及实验级别均未导出。
+
+在 macOS arm64 独立临时目录使用 Apple Clang（`-std=c++20 -O1 -DLSM_DEBUG -fPIC`）重建 24 个引擎源文件、四个测试程序和 CPython 3.13 扩展。各模块单独复制 `config.toml`，以绝对路径运行，按 GoogleTest JSON 统计。LSM 192/192、WAL 148/148、Compact 10/10、WiscKey 67/67，合计 417/417。沿用[默认排除清单](../test_coverage.sh#L59-L64)，未执行 4 项大型或基准用例及 5 项禁用用例。用临时包执行 `python3.13 test_sdk.py -v`，18/18 通过。全库回归和正式包安装验证分别安排在阶段⑤、⑥。
 
 2026-12-16 步骤 1.7 已通过源码检查。对比 `34f92cc` 与 `fc23a86`，`abort()` 已使用 `READ_UNCOMMITTED`，追加 ROLLBACK 的条件及回滚登记逻辑未变。联编及单元测试待步骤 1.10。
 

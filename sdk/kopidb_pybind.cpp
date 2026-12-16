@@ -65,12 +65,9 @@ void bind_TranContext(py::module &m) {
 
 void bind_IsolationLevel(py::module &m) {
   py::enum_<kopidb::IsolationLevel>(m, "IsolationLevel")
-      .value("READ_UNCOMMITTED", kopidb::IsolationLevel::READ_UNOP_COMMITTED)
-      .value("READ_COMMITTED", kopidb::IsolationLevel::READ_OP_COMMITTED)
+      .value("READ_UNCOMMITTED", kopidb::IsolationLevel::READ_UNCOMMITTED)
+      .value("READ_COMMITTED", kopidb::IsolationLevel::READ_COMMITTED)
       .value("REPEATABLE_READ", kopidb::IsolationLevel::REPEATABLE_READ)
-      // 旧 Python 示例使用 C++ 的拼写；两个入口应选择同一个隔离级别。
-      .value("READ_UNOP_COMMITTED", kopidb::IsolationLevel::READ_UNOP_COMMITTED)
-      .value("READ_OP_COMMITTED", kopidb::IsolationLevel::READ_OP_COMMITTED)
       .export_values();
 }
 

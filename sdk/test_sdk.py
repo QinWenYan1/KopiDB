@@ -241,22 +241,18 @@ class DatabaseTest(unittest.TestCase):
         self.assertTrue(tx.commit())
         self.assertEqual(self.db.get(b"valid", as_bytes=True), b"\x00")
 
-    def test_transaction_isolation_levels_and_legacy_names(self):
+    def test_transaction_isolation_levels(self):
         levels = kopidb.IsolationLevel
-        # 移除实验级别后，原有三个级别的编号和兼容名称仍然可用。
-        self.assertFalse(hasattr(levels, "SERIALIZABLE"))
-        self.assertEqual(levels(0), levels.READ_UNCOMMITTED)
-        self.assertEqual(levels(1), levels.READ_COMMITTED)
-        self.assertEqual(levels(2), levels.REPEATABLE_READ)
-        for spelling, expected in [
-            (levels.READ_UNCOMMITTED, levels.READ_UNCOMMITTED),
-            (levels.READ_UNOP_COMMITTED, levels.READ_UNCOMMITTED),
-            (levels.READ_COMMITTED, levels.READ_COMMITTED),
-            (levels.READ_OP_COMMITTED, levels.READ_COMMITTED),
-            (levels.REPEATABLE_READ, levels.REPEATABLE_READ),
-        ]:
-            with self.subTest(level=spelling):
-                tx = self.db.begin_tran(isolation_level=spelling)
+        # 只公开这三个名称，旧别名和已移除的实验级别都不能再出现在枚举里。
+        expected_names = ("READ_UNCOMMITTED", "READ_COMMITTED", "REPEATABLE_READ")
+        self.assertEqual(set(levels.__members__), set(expected_names))
+
+        # 按原编号创建事务，确认引擎返回的实际隔离级别与 Python 名称一致。
+        for number, name in enumerate(expected_names):
+            with self.subTest(level=name):
+                expected = getattr(levels, name)
+                self.assertEqual(levels(number), expected)
+                tx = self.db.begin_tran(isolation_level=expected)
                 self.assertEqual(tx.get_isolation_level(), expected)
                 self.assertTrue(tx.abort())
 

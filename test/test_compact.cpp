@@ -494,7 +494,7 @@ TEST_F(A16FilterTest, FiltersBothDeepInputsAndProducesNoEmptyL1) { check_merge(1
 
 TEST_F(A16FilterTest, ActiveVersionCanCommitAfterCompaction) {
   auto [engine, manager] = make_engine();
-  auto tx = manager->new_tranc(IsolationLevel::READ_UNOP_COMMITTED);
+  auto tx = manager->new_tranc(IsolationLevel::READ_UNCOMMITTED);
   const auto ratio = TomlConfig::getInstance().getLsmSstLevelRatio();
   for (int i = 0; i < ratio; ++i) {
     tx->put("live" + std::to_string(i), "pending");
@@ -534,12 +534,12 @@ TEST_F(A16FilterTest, AbortedFirstFlushNotifiesWithoutWritingSstOrVlog) {
   uint64_t cancelled_id, finished_id;
   {
     auto [engine, manager] = make_engine();
-    auto cancelled = manager->new_tranc(IsolationLevel::READ_UNOP_COMMITTED);
+    auto cancelled = manager->new_tranc(IsolationLevel::READ_UNCOMMITTED);
     cancelled_id = cancelled->tranc_id_;
     cancelled->put("large", std::string(160, 'x'));
     cancelled->remove("gone");
     ASSERT_TRUE(cancelled->abort());
-    auto reader = manager->new_tranc(IsolationLevel::READ_OP_COMMITTED);
+    auto reader = manager->new_tranc(IsolationLevel::READ_COMMITTED);
     finished_id = reader->tranc_id_;
     ASSERT_TRUE(reader->commit());
     const auto tail = engine->vlog_->tail_offset();

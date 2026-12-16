@@ -1420,7 +1420,7 @@ TEST_F(TranManagerWALTest, StopWalRejectsActiveTransactionAndKeepsWriterUsable) 
   engine->set_tran_manager(manager);
   manager->write_tranc_id_file();
   manager->init_new_wal();
-  auto context = manager->new_tranc(IsolationLevel::READ_UNOP_COMMITTED);
+  auto context = manager->new_tranc(IsolationLevel::READ_UNCOMMITTED);
   const auto id = context->tranc_id_;
   context->put("first", "one");
   const auto before = read_wal_records(path);
@@ -1460,10 +1460,10 @@ TEST_F(TranManagerWALTest, StopWalPreservesStateAndAllowsNewLogInitialization) {
   engine->set_tran_manager(manager);
   manager->write_tranc_id_file();
   manager->init_new_wal();
-  auto cancelled = manager->new_tranc(IsolationLevel::READ_OP_COMMITTED);
+  auto cancelled = manager->new_tranc(IsolationLevel::READ_COMMITTED);
   const auto cancelled_id = cancelled->tranc_id_;
   ASSERT_TRUE(cancelled->abort());
-  auto finished = manager->new_tranc(IsolationLevel::READ_OP_COMMITTED);
+  auto finished = manager->new_tranc(IsolationLevel::READ_COMMITTED);
   const auto finished_id = finished->tranc_id_;
   finished->put("key", "first");
   ASSERT_TRUE(finished->commit());
@@ -1485,7 +1485,7 @@ TEST_F(TranManagerWALTest, StopWalPreservesStateAndAllowsNewLogInitialization) {
 
   manager->init_new_wal();
   EXPECT_TRUE(std::filesystem::exists(dir / "wal.1"));
-  auto next = manager->new_tranc(IsolationLevel::READ_OP_COMMITTED);
+  auto next = manager->new_tranc(IsolationLevel::READ_COMMITTED);
   EXPECT_EQ(next->tranc_id_, finished_id + 1);
   next->put("key", "second");
   ASSERT_TRUE(next->commit());
@@ -1514,9 +1514,9 @@ TEST_F(TranManagerWALTest, ResetAfterClearRejectsRunningWalWithoutChanges) {
   engine->set_tran_manager(manager);
   manager->write_tranc_id_file();
   manager->init_new_wal();
-  auto cancelled = manager->new_tranc(IsolationLevel::READ_OP_COMMITTED);
+  auto cancelled = manager->new_tranc(IsolationLevel::READ_COMMITTED);
   ASSERT_TRUE(cancelled->abort());
-  auto committed = manager->new_tranc(IsolationLevel::READ_OP_COMMITTED);
+  auto committed = manager->new_tranc(IsolationLevel::READ_COMMITTED);
   committed->put("kept", "value");
   ASSERT_TRUE(committed->commit());
   const auto read_state = [&] {
@@ -1537,7 +1537,7 @@ TEST_F(TranManagerWALTest, ResetAfterClearRejectsRunningWalWithoutChanges) {
   EXPECT_EQ(read_state(), before);
   EXPECT_EQ(read_wal_records(dir / "wal.0"), wal_before);
   EXPECT_TRUE(manager->write_to_wal({}));
-  auto next = manager->new_tranc(IsolationLevel::READ_OP_COMMITTED);
+  auto next = manager->new_tranc(IsolationLevel::READ_COMMITTED);
   EXPECT_EQ(next->tranc_id_, committed->tranc_id_ + 1);
   ASSERT_TRUE(next->abort());
 }
@@ -1549,7 +1549,7 @@ TEST_F(TranManagerWALTest, ResetAfterClearRejectsActiveTransactionWithoutWal) {
   auto manager = std::make_shared<TranManager>(test_dir);
   manager->set_engine(engine);
   engine->set_tran_manager(manager);
-  auto context = manager->new_tranc(IsolationLevel::READ_OP_COMMITTED);
+  auto context = manager->new_tranc(IsolationLevel::READ_COMMITTED);
   context->put("pending", "value");
   const auto operations_before = context->operations;
   const auto pending_before = context->temp_map_;
@@ -1591,18 +1591,18 @@ TEST_F(TranManagerWALTest, ResetAfterClearPreservesIdsAndAllowsFreshProgress) {
     engine->set_tran_manager(manager);
     manager->write_tranc_id_file();
     manager->init_new_wal();
-    auto first = manager->new_tranc(IsolationLevel::READ_OP_COMMITTED);
+    auto first = manager->new_tranc(IsolationLevel::READ_COMMITTED);
     ASSERT_EQ(first->tranc_id_, 1u);
     ASSERT_TRUE(first->abort());
-    auto disk = manager->new_tranc(IsolationLevel::READ_OP_COMMITTED);
+    auto disk = manager->new_tranc(IsolationLevel::READ_COMMITTED);
     disk->put("disk", "old");
     ASSERT_TRUE(disk->commit());
     engine->flush();
     ASSERT_EQ(manager->get_checkpoint_tranc_id(), 2u);
-    auto pending = manager->new_tranc(IsolationLevel::READ_OP_COMMITTED);
+    auto pending = manager->new_tranc(IsolationLevel::READ_COMMITTED);
     pending->put("memory", "old");
     ASSERT_TRUE(pending->commit());
-    auto cancelled = manager->new_tranc(IsolationLevel::READ_UNOP_COMMITTED);
+    auto cancelled = manager->new_tranc(IsolationLevel::READ_UNCOMMITTED);
     cancelled->put("cancelled", "dirty");
     ASSERT_TRUE(cancelled->abort());
     ASSERT_EQ(cancelled->tranc_id_, 4u);
@@ -1635,7 +1635,7 @@ TEST_F(TranManagerWALTest, ResetAfterClearPreservesIdsAndAllowsFreshProgress) {
     for (const char *key : {"disk", "memory", "cancelled"})
       EXPECT_FALSE(engine->get(key, 0).has_value());
     manager->init_new_wal();
-    auto fresh = manager->new_tranc(IsolationLevel::READ_OP_COMMITTED);
+    auto fresh = manager->new_tranc(IsolationLevel::READ_COMMITTED);
     ASSERT_EQ(fresh->tranc_id_, 5u);
     fresh->put("new", "value");
     ASSERT_TRUE(fresh->commit());
@@ -1653,7 +1653,7 @@ protected:
   // 从而可用占用的 wal.1 检查被测事务的真实 I/O 失败路径。
   bool fill_wal_for_rotation() {
     return std::async(std::launch::async, [&] {
-      auto padding = manager->new_tranc(IsolationLevel::READ_OP_COMMITTED);
+      auto padding = manager->new_tranc(IsolationLevel::READ_COMMITTED);
       padding->put("padding", std::string(5000, 'v'));
       return padding->commit();
     }).get();
@@ -1681,7 +1681,7 @@ protected:
 // 目的：公开 put 的记录长度检查先于 WAL 和引擎写入，非法输入不留下半条操作记录。
 // 正常写入的先后顺序由代码检查，以及后面的 WAL 故障不改数据用例共同验证。
 TEST_F(TranPutWALTest, OversizedRecordDoesNotChangeWalOrEngine) {
-  auto transaction = manager->new_tranc(IsolationLevel::READ_UNOP_COMMITTED);
+  auto transaction = manager->new_tranc(IsolationLevel::READ_UNCOMMITTED);
   const auto path = std::filesystem::path(test_dir) / "wal.0";
   EXPECT_THROW(transaction->put("key", std::string(65536, 'v')), std::length_error);
   EXPECT_EQ(std::filesystem::file_size(path), 0u);
@@ -1693,7 +1693,7 @@ TEST_F(TranPutWALTest, OversizedRecordDoesNotChangeWalOrEngine) {
 // 目的：同一 RU 事务多次 put 时只发送新增记录，CREATE 与旧 PUT 不会被重复写入。
 // operations 保留完整历史；写出 WAL 不等于提交，严格读取仍排除这笔活跃事务。
 TEST_F(TranPutWALTest, RepeatedPutsWriteOnlyNewRecords) {
-  auto transaction = manager->new_tranc(IsolationLevel::READ_UNOP_COMMITTED);
+  auto transaction = manager->new_tranc(IsolationLevel::READ_UNCOMMITTED);
   const auto id = transaction->tranc_id_;
   const auto path = std::filesystem::path(test_dir) / "wal.0";
   std::vector<Record> expected = {Record::createRecord(id)};
@@ -1721,7 +1721,7 @@ TEST_F(TranPutWALTest, StagedLevelsDoNotWriteWalBeforeCommit) {
   const auto base_id = manager->getNextTransactionId();
   engine->put("existing", "old", base_id);
   const auto path = std::filesystem::path(test_dir) / "wal.0";
-  for (auto level : {IsolationLevel::READ_OP_COMMITTED,
+  for (auto level : {IsolationLevel::READ_COMMITTED,
                     IsolationLevel::REPEATABLE_READ}) {
     SCOPED_TRACE(static_cast<int>(level));
     auto transaction = manager->new_tranc(level);
@@ -1747,7 +1747,7 @@ TEST_F(TranPutWALTest, MissingWalDoesNotApplyWrite) {
   auto other_manager = std::make_shared<TranManager>(dir);
   other_manager->set_engine(other_engine);
   other_engine->set_tran_manager(other_manager);
-  auto transaction = other_manager->new_tranc(IsolationLevel::READ_UNOP_COMMITTED);
+  auto transaction = other_manager->new_tranc(IsolationLevel::READ_UNCOMMITTED);
 
   EXPECT_THROW(transaction->put("blocked", "value"), std::runtime_error);
   EXPECT_FALSE(other_engine->get("blocked", 0));
@@ -1759,7 +1759,7 @@ TEST_F(TranPutWALTest, MissingWalDoesNotApplyWrite) {
 // 目的：已成功写过日志后，后续真实 WAL 文件故障不能覆盖旧值或新增数据。
 // 填满 wal.0 并占用 wal.1，触发轮换失败；后续请求也不能绕过故障状态写引擎。
 TEST_F(TranPutWALTest, WalFailurePreservesEarlierValueAndRejectsNewWrite) {
-  auto transaction = manager->new_tranc(IsolationLevel::READ_UNOP_COMMITTED);
+  auto transaction = manager->new_tranc(IsolationLevel::READ_UNCOMMITTED);
   const auto id = transaction->tranc_id_;
   transaction->put("key", "before");
   ASSERT_TRUE(fill_wal_for_rotation());
@@ -1787,7 +1787,7 @@ class TranRemoveWALTest : public TranPutWALTest {};
 TEST_F(TranRemoveWALTest, FirstRemoveWritesBeginAndDeleteRecord) {
   const auto base_id = manager->getNextTransactionId();
   engine->put("existing", "old", base_id);
-  auto transaction = manager->new_tranc(IsolationLevel::READ_UNOP_COMMITTED);
+  auto transaction = manager->new_tranc(IsolationLevel::READ_UNCOMMITTED);
   const auto id = transaction->tranc_id_;
 
   transaction->remove("existing");
@@ -1809,7 +1809,7 @@ TEST_F(TranRemoveWALTest, FirstRemoveWritesBeginAndDeleteRecord) {
 // 目的：put/remove 共用同一个日志进度，交替调用不会重发 CREATE 或此前的操作。
 // 重复删除不存在的 key 仍是新的删除请求，按调用顺序保留在日志中。
 TEST_F(TranRemoveWALTest, MixedOperationsPreserveOrderWithoutResendingPrefix) {
-  auto transaction = manager->new_tranc(IsolationLevel::READ_UNOP_COMMITTED);
+  auto transaction = manager->new_tranc(IsolationLevel::READ_UNCOMMITTED);
   const auto id = transaction->tranc_id_;
   transaction->remove("missing");
   transaction->put("key", "first");
@@ -1835,7 +1835,7 @@ TEST_F(TranRemoveWALTest, StagedDeletesStayLocalBeforeCommit) {
   const auto base_id = manager->getNextTransactionId();
   engine->put("existing", "old", base_id);
   const auto path = std::filesystem::path(test_dir) / "wal.0";
-  for (auto level : {IsolationLevel::READ_OP_COMMITTED,
+  for (auto level : {IsolationLevel::READ_COMMITTED,
                     IsolationLevel::REPEATABLE_READ}) {
     SCOPED_TRACE(static_cast<int>(level));
     auto transaction = manager->new_tranc(level);
@@ -1866,7 +1866,7 @@ TEST_F(TranRemoveWALTest, MissingWalDoesNotApplyTombstone) {
   other_engine->set_tran_manager(other_manager);
   const auto base_id = other_manager->getNextTransactionId();
   other_engine->put("existing", "old", base_id);
-  auto transaction = other_manager->new_tranc(IsolationLevel::READ_UNOP_COMMITTED);
+  auto transaction = other_manager->new_tranc(IsolationLevel::READ_UNCOMMITTED);
 
   EXPECT_THROW(transaction->remove("existing"), std::runtime_error);
   EXPECT_THROW(transaction->remove("missing"), std::runtime_error);
@@ -1878,7 +1878,7 @@ TEST_F(TranRemoveWALTest, MissingWalDoesNotApplyTombstone) {
 
 // 目的：真实 WAL 轮换失败时，remove 不得删除此前成功写入的值，也不能新增墓碑。
 TEST_F(TranRemoveWALTest, WalFailurePreservesValueAndDoesNotCreateTombstone) {
-  auto transaction = manager->new_tranc(IsolationLevel::READ_UNOP_COMMITTED);
+  auto transaction = manager->new_tranc(IsolationLevel::READ_UNCOMMITTED);
   const auto id = transaction->tranc_id_;
   transaction->put("existing", "before");
   ASSERT_TRUE(fill_wal_for_rotation());
@@ -1902,7 +1902,7 @@ class TranCommitWALTest : public TranPutWALTest {};
 // 目的：恢复测试开关只能跳过数据应用，不能绕过真实 WAL 错误或误记提交完成。
 // 以占用下一个日志文件制造轮换失败；旧值保留，暂存修改不应用，事务仍未结束。
 TEST_F(TranCommitWALTest, TestFailStillPropagatesWalFailure) {
-  auto base = manager->new_tranc(IsolationLevel::READ_OP_COMMITTED);
+  auto base = manager->new_tranc(IsolationLevel::READ_COMMITTED);
   base->put("key", "old");
   ASSERT_TRUE(base->commit());
   auto transaction = manager->new_tranc(IsolationLevel::REPEATABLE_READ);
@@ -1932,7 +1932,7 @@ TEST_F(TranCommitWALTest, TestFailStillPropagatesWalFailure) {
 TEST_F(TranCommitWALTest, StagedCommitPersistsHistoryAndPublishesFinalValues) {
   const auto path = std::filesystem::path(test_dir) / "wal.0";
   std::vector<Record> expected;
-  for (auto level : {IsolationLevel::READ_OP_COMMITTED,
+  for (auto level : {IsolationLevel::READ_COMMITTED,
                      IsolationLevel::REPEATABLE_READ}) {
     SCOPED_TRACE(static_cast<int>(level));
     const auto base_id = manager->getNextTransactionId();
@@ -1974,7 +1974,7 @@ TEST_F(TranCommitWALTest, StagedCommitPersistsHistoryAndPublishesFinalValues) {
 TEST_F(TranCommitWALTest, ReadUncommittedCommitOnlyAppendsCommit) {
   const auto base_id = manager->getNextTransactionId();
   engine->put("removed", "old", base_id);
-  auto transaction = manager->new_tranc(IsolationLevel::READ_UNOP_COMMITTED);
+  auto transaction = manager->new_tranc(IsolationLevel::READ_UNCOMMITTED);
   const auto id = transaction->tranc_id_;
   transaction->put("key", "value");
   transaction->remove("removed");
@@ -2001,8 +2001,8 @@ TEST_F(TranCommitWALTest, ReadUncommittedCommitOnlyAppendsCommit) {
 TEST_F(TranCommitWALTest, ReadOnlyCommitAndRepeatedEndDoNotDuplicateRecords) {
   const auto path = std::filesystem::path(test_dir) / "wal.0";
   std::vector<Record> expected;
-  for (auto level : {IsolationLevel::READ_UNOP_COMMITTED,
-                     IsolationLevel::READ_OP_COMMITTED,
+  for (auto level : {IsolationLevel::READ_UNCOMMITTED,
+                     IsolationLevel::READ_COMMITTED,
                      IsolationLevel::REPEATABLE_READ}) {
     SCOPED_TRACE(static_cast<int>(level));
     auto transaction = manager->new_tranc(level);
@@ -2025,7 +2025,7 @@ TEST_F(TranCommitWALTest, ReadOnlyCommitAndRepeatedEndDoNotDuplicateRecords) {
 // 同时放一个没有冲突的 key，确保检查完整个事务之前没有部分应用数据。
 TEST_F(TranCommitWALTest, WriteConflictDoesNotWriteCommitOrPendingValues) {
   const auto path = std::filesystem::path(test_dir) / "wal.0";
-  for (auto level : {IsolationLevel::READ_OP_COMMITTED,
+  for (auto level : {IsolationLevel::READ_COMMITTED,
                      IsolationLevel::REPEATABLE_READ}) {
     SCOPED_TRACE(static_cast<int>(level));
     const auto suffix = std::to_string(static_cast<int>(level));
@@ -2035,7 +2035,7 @@ TEST_F(TranCommitWALTest, WriteConflictDoesNotWriteCommitOrPendingValues) {
     older->put(key, "stale");
     older->put(extra, "pending");
     const auto newer_id = std::async(std::launch::async, [&] {
-      auto newer = manager->new_tranc(IsolationLevel::READ_OP_COMMITTED);
+      auto newer = manager->new_tranc(IsolationLevel::READ_COMMITTED);
       newer->put(key, "new");
       EXPECT_TRUE(newer->commit());
       return newer->tranc_id_;
@@ -2065,7 +2065,7 @@ TEST_F(TranCommitWALTest, RepeatableReadLogsBothCommitsWhenOnlyReadKeyChanges) {
   EXPECT_EQ(reader->get("A"), std::make_optional(std::string("old")));
   reader->put("B", "based-on-old-A");
   const auto writer_id = std::async(std::launch::async, [&] {
-    auto writer = manager->new_tranc(IsolationLevel::READ_OP_COMMITTED);
+    auto writer = manager->new_tranc(IsolationLevel::READ_COMMITTED);
     writer->put("A", "new");
     EXPECT_TRUE(writer->commit());
     return writer->tranc_id_;
@@ -2093,7 +2093,7 @@ TEST_F(TranCommitWALTest, MissingWalDoesNotApplyOrFinishTransaction) {
   auto missing_manager = std::make_shared<TranManager>(dir.string());
   missing_manager->set_engine(missing_engine);
   missing_engine->set_tran_manager(missing_manager);
-  auto transaction = missing_manager->new_tranc(IsolationLevel::READ_OP_COMMITTED);
+  auto transaction = missing_manager->new_tranc(IsolationLevel::READ_COMMITTED);
   transaction->put("key", "pending");
 
   EXPECT_THROW(transaction->commit(), std::runtime_error);
@@ -2164,7 +2164,7 @@ class TranAbortWALTest : public TranPutWALTest {};
 // 覆盖修改、删除、新增和读取缓存。
 TEST_F(TranAbortWALTest, StagedAbortKeepsWalEmptyAndPreservesStoredValues) {
   const auto path = std::filesystem::path(test_dir) / "wal.0";
-  for (auto level : {IsolationLevel::READ_OP_COMMITTED,
+  for (auto level : {IsolationLevel::READ_COMMITTED,
                      IsolationLevel::REPEATABLE_READ}) {
     SCOPED_TRACE(static_cast<int>(level));
     const auto base_id = manager->getNextTransactionId();
@@ -2200,8 +2200,8 @@ TEST_F(TranAbortWALTest, StagedAbortKeepsWalEmptyAndPreservesStoredValues) {
 
 // 目的：只读事务的 CREATE 仅在上下文中，取消时无需为了结束而写一组日志。
 TEST_F(TranAbortWALTest, ReadOnlyAbortDoesNotCreateWalRecords) {
-  for (auto level : {IsolationLevel::READ_UNOP_COMMITTED,
-                     IsolationLevel::READ_OP_COMMITTED,
+  for (auto level : {IsolationLevel::READ_UNCOMMITTED,
+                     IsolationLevel::READ_COMMITTED,
                      IsolationLevel::REPEATABLE_READ}) {
     SCOPED_TRACE(static_cast<int>(level));
     auto transaction = manager->new_tranc(level);
@@ -2220,7 +2220,7 @@ TEST_F(TranAbortWALTest, RollbackAppendsOnceAndFiltersFlushedVersions) {
   const auto base_id = manager->getNextTransactionId();
   engine->put("updated", "old", base_id);
   engine->put("removed", "keep", base_id);
-  auto transaction = manager->new_tranc(IsolationLevel::READ_UNOP_COMMITTED);
+  auto transaction = manager->new_tranc(IsolationLevel::READ_UNCOMMITTED);
   const auto id = transaction->tranc_id_;
   transaction->put("updated", "dirty");
   transaction->remove("removed");
@@ -2261,12 +2261,12 @@ TEST_F(TranAbortWALTest, LocalOnlyAbortWorksWithoutInitializedWal) {
   auto local_manager = std::make_shared<TranManager>(dir.string());
   local_manager->set_engine(local_engine);
   local_engine->set_tran_manager(local_manager);
-  for (auto level : {IsolationLevel::READ_UNOP_COMMITTED,
-                     IsolationLevel::READ_OP_COMMITTED,
+  for (auto level : {IsolationLevel::READ_UNCOMMITTED,
+                     IsolationLevel::READ_COMMITTED,
                      IsolationLevel::REPEATABLE_READ}) {
     SCOPED_TRACE(static_cast<int>(level));
     auto transaction = local_manager->new_tranc(level);
-    if (level != IsolationLevel::READ_UNOP_COMMITTED)
+    if (level != IsolationLevel::READ_UNCOMMITTED)
       transaction->put("key", "pending");
     ASSERT_TRUE(transaction->abort());
     EXPECT_TRUE(local_manager->is_aborted(transaction->tranc_id_));
@@ -2280,7 +2280,7 @@ TEST_F(TranAbortWALTest, LocalOnlyAbortWorksWithoutInitializedWal) {
 // 占用下一日志文件制造轮换错误；再次结束必须被拒绝，不能重复追加 ROLLBACK/COMMIT。
 // 后续 put/remove 应以 logic_error 拒绝且保持上下文；不能依赖已故障的 WAL 阻止实际落盘。
 TEST_F(TranAbortWALTest, WalFailurePreservesActiveContextAndRejectsRepeatedEnd) {
-  auto transaction = manager->new_tranc(IsolationLevel::READ_UNOP_COMMITTED);
+  auto transaction = manager->new_tranc(IsolationLevel::READ_UNCOMMITTED);
   const auto id = transaction->tranc_id_;
   transaction->put("key", "dirty");
   ASSERT_TRUE(fill_wal_for_rotation());
@@ -2335,7 +2335,7 @@ TEST_F(TranAbortWALTest, FailedFirstWriteCannotSkipRollbackWal) {
   ASSERT_GT(std::filesystem::file_size(dir / "wal.0"), 4096u);
   const std::vector<Record> occupied = {Record::createRecord(99)};
   write_wal_records(dir / "wal.1", occupied);
-  auto transaction = manager->new_tranc(IsolationLevel::READ_UNOP_COMMITTED);
+  auto transaction = manager->new_tranc(IsolationLevel::READ_UNCOMMITTED);
   const auto id = transaction->tranc_id_;
 
   EXPECT_THROW(transaction->put("key", "pending"), std::runtime_error);
@@ -3440,13 +3440,13 @@ TEST_F(LSMStartupWALTest, ProcessExitRestoresTransactionsWithoutDestructors) {
       {
         try {
           LSM db(test_dir);
-          auto committed = db.begin_tran(IsolationLevel::READ_OP_COMMITTED);
+          auto committed = db.begin_tran(IsolationLevel::READ_COMMITTED);
           committed->put("changed", "old");
           committed->put("deleted", "old");
           if (!committed->commit())
             std::_Exit(71);
 
-          auto cancelled = db.begin_tran(IsolationLevel::READ_UNOP_COMMITTED);
+          auto cancelled = db.begin_tran(IsolationLevel::READ_UNCOMMITTED);
           cancelled->put("changed", "dirty");
           cancelled->remove("deleted");
           cancelled->put("new", "dirty");
@@ -3454,7 +3454,7 @@ TEST_F(LSMStartupWALTest, ProcessExitRestoresTransactionsWithoutDestructors) {
           if (!cancelled->abort())
             std::_Exit(72);
 
-          auto unfinished = db.begin_tran(IsolationLevel::READ_UNOP_COMMITTED);
+          auto unfinished = db.begin_tran(IsolationLevel::READ_UNCOMMITTED);
           unfinished->put("unfinished", "dirty");
           db.flush_all();
           std::_Exit(0);
@@ -3475,7 +3475,7 @@ TEST_F(LSMStartupWALTest, ProcessExitRestoresTransactionsWithoutDestructors) {
   for (int restart = 0; restart < 2; ++restart) {
     SCOPED_TRACE(restart);
     LSM db(test_dir);
-    auto next = db.begin_tran(IsolationLevel::READ_OP_COMMITTED);
+    auto next = db.begin_tran(IsolationLevel::READ_COMMITTED);
     EXPECT_GT(next->tranc_id_, 3u);
     ASSERT_TRUE(next->abort());
     EXPECT_EQ(db.get("changed"), std::make_optional(std::string("old")));
@@ -3662,7 +3662,7 @@ TEST_F(LSMStartupWALTest, StateSaveFailurePreservesWalAndStopsInitialization) {
     LSM reopened(test_dir);
     EXPECT_EQ(reopened.get("survivor"),
               std::make_optional(std::string("value")));
-    auto next = reopened.begin_tran(IsolationLevel::READ_OP_COMMITTED);
+    auto next = reopened.begin_tran(IsolationLevel::READ_COMMITTED);
     EXPECT_GT(next->tranc_id_, 7u);
     EXPECT_TRUE(next->abort());
   });
@@ -3774,7 +3774,7 @@ TEST_F(TranManagerRecoveryTest, StateReplaceFailureAllowsSameManagerRetry) {
 TEST_F(WALTest, PartialFlushRecoveryTest) {
   {
     LSM lsm(test_dir);
-    auto begin = [&] { return lsm.begin_tran(IsolationLevel::READ_OP_COMMITTED); };
+    auto begin = [&] { return lsm.begin_tran(IsolationLevel::READ_COMMITTED); };
     ThreadOwnedTransaction tran_ctx1(begin);
     ThreadOwnedTransaction tran_ctx2(begin);
     auto tran_ctx3 = begin();  // 故意保持未提交，重开后不应出现 key4。
@@ -3805,14 +3805,14 @@ TEST_F(WALTest, ConcurrentTransactionsTest) {
   {
     LSM lsm(test_dir);
     std::vector<std::thread> threads;
-    auto global_ctx = lsm.begin_tran(IsolationLevel::READ_OP_COMMITTED);
+    auto global_ctx = lsm.begin_tran(IsolationLevel::READ_COMMITTED);
     for (int j = 0; j < 10; ++j) {
       global_ctx->put("key" + std::to_string(-1) + "-" + std::to_string(j),
                 "value" + std::to_string(j));
     }
     for (int i = 0; i < 40; ++i) {
       threads.emplace_back([&, i]() {
-        auto ctx = lsm.begin_tran(IsolationLevel::READ_OP_COMMITTED);
+        auto ctx = lsm.begin_tran(IsolationLevel::READ_COMMITTED);
         for (int j = 0; j < 1000; ++j) {
           ctx->put("key" + std::to_string(i) + "-" + std::to_string(j),
                    "value" + std::to_string(j));
@@ -3861,7 +3861,7 @@ TEST_F(WALTest, HighConcurrencyWithAborts) {
     
     for (int i = 0; i < THREAD_COUNT; i++) {
       threads.emplace_back([&, i] {
-        auto ctx = lsm.begin_tran(IsolationLevel::READ_OP_COMMITTED);
+        auto ctx = lsm.begin_tran(IsolationLevel::READ_COMMITTED);
         bool do_abort = (i % 5 == 0);  // 20%的事务abort
         
         for (int j = 0; j < OPS_PER_THREAD; j++) {
@@ -3918,22 +3918,22 @@ TEST_F(WALTest, MixedTransactionCommitAbortAndCrashRecovery) {
   {
     LSM lsm(test_dir);
 
-    auto t1 = lsm.begin_tran(IsolationLevel::READ_OP_COMMITTED);
+    auto t1 = lsm.begin_tran(IsolationLevel::READ_COMMITTED);
     t1->put("k1", "v1");
     t1->commit();  // 提交
 
-    auto t2 = lsm.begin_tran(IsolationLevel::READ_OP_COMMITTED);
+    auto t2 = lsm.begin_tran(IsolationLevel::READ_COMMITTED);
     t2->put("k2", "v2");
     t2->abort();  // 中止
 
-    auto t3 = lsm.begin_tran(IsolationLevel::READ_OP_COMMITTED);
+    auto t3 = lsm.begin_tran(IsolationLevel::READ_COMMITTED);
     // 未提交，也未中止
     t3->put("k3", "v3");
 
     std::async(std::launch::async, [&] {
       for (int n : {5, 6, 4, 7}) {
         const auto suffix = std::to_string(n);
-        auto tx = lsm.begin_tran(IsolationLevel::READ_OP_COMMITTED);
+        auto tx = lsm.begin_tran(IsolationLevel::READ_COMMITTED);
         tx->put("k" + suffix, "v" + suffix);
         ASSERT_TRUE(tx->commit());
       }
