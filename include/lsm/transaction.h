@@ -46,6 +46,10 @@ class TranContext {
   // 白盒测试需要构造指定 ID 的事务
   friend class LSMTest;
 
+  // 允许测试辅助类访问事务内部实现，供 WAL 恢复测试使用。
+  // 辅助类仅定义在 test 目录中，不随 SDK 一起发布。
+  friend class TranContextTestAccess;
+
   // TranContext 构造函数不要成public，大家都通过 new_tranc() 唯一入口构建
   TranContext(uint64_t tranc_id, std::shared_ptr<LSMEngine> engine,
               std::shared_ptr<TranManager> tranManager,
