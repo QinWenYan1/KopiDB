@@ -24,9 +24,9 @@ namespace kopidb {
 inline std::string isolation_level_to_string(const IsolationLevel &level) {
   switch (level) {
   case IsolationLevel::READ_UNCOMMITTED:
-    return "READ_UNOP_COMMITTED";
+    return "READ_UNCOMMITTED";
   case IsolationLevel::READ_COMMITTED:
-    return "READ_OP_COMMITTED";
+    return "READ_COMMITTED";
   case IsolationLevel::REPEATABLE_READ:
     return "REPEATABLE_READ";
   default:
@@ -148,7 +148,7 @@ void TranContext::put(const std::string &key, const std::string &value) {
 
   // 2. 设置写开关，确认是否为读未提交
   const bool write_immediately =
-      (isolation_level_ == IsolationLevel::READ_UNOP_COMMITTED);
+      (isolation_level_ == IsolationLevel::READ_UNCOMMITTED);
 
   // 3. 所有隔离级别都记录本次操作，供后续 WAL 使用
   // RU 在下面立即写 WAL；其他级别等 commit 再统一写出

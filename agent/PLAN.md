@@ -27,8 +27,8 @@
 按函数记录修改。1.1～1.9 属于同一次改名，逐处核对后统一编译，避免在旧调用点仍引用旧枚举时反复构建。只替换隔离级别，保留 `TransactionState::OP_COMMITTED`。
 
 - [x] **1.1** [IsolationLevel](../include/lsm/transaction.h#L21) 只定义 `READ_UNCOMMITTED = 0`、`READ_COMMITTED = 1`、`REPEATABLE_READ = 2`，不保留旧别名。
-- [ ] **1.2** [isolation_level_to_string()](../src/lsm/transation.cpp#L23) 同步分支与日志中的名称。
-- [ ] **1.3** [TranContext::put()](../src/lsm/transation.cpp#L150) 更新读未提交判断，保留立即写入路径。
+- [ ] **1.2** [isolation_level_to_string()](../src/lsm/transation.cpp#L24) 同步分支与日志中的名称。
+- [ ] **1.3** [TranContext::put()](../src/lsm/transation.cpp#L151) 更新读未提交判断，保留立即写入路径。
 - [ ] **1.4** [TranContext::remove()](../src/lsm/transation.cpp#L219) 更新判断和删除日志，保留墓碑处理。
 - [ ] **1.5** [TranContext::get()](../src/lsm/transation.cpp#L291) 更新两个级别的名字，保留已提交过滤和可重复读缓存。
 - [ ] **1.6** [TranContext::commit()](../src/lsm/transation.cpp#L416) 本步只换立即写入分支的枚举名。
@@ -83,5 +83,7 @@
 <!-- /plan-progress -->
 
 ## 执行记录
+
+2026-12-16 步骤 1.2 待复核。静态比对三个 `case` 与返回字符串，读未提交和读已提交的分支已改名，第 27、29 行仍返回旧拼写。可重复读分支正确。
 
 2026-12-16 步骤 1.1 已验收。直接引入 `lsm/transaction.h`，用 `c++ -std=c++20 -Iinclude -x c++ -fsyntax-only -` 验证三个枚举值为 0、1、2，两个旧名均不可用。`TransactionState` 未变。完整构建和两端测试待阶段①调用点迁移后执行。
