@@ -30,8 +30,8 @@
 - [x] **1.2** [isolation_level_to_string()](../src/lsm/transation.cpp#L24) 同步分支与日志中的名称。
 - [x] **1.3** [TranContext::put()](../src/lsm/transation.cpp#L151) 更新读未提交判断，保留立即写入路径。
 - [x] **1.4** [TranContext::remove()](../src/lsm/transation.cpp#L220) 更新判断和[删除日志](../src/lsm/transation.cpp#L233)，保留墓碑处理。
-- [ ] **1.5** [TranContext::get()](../src/lsm/transation.cpp#L291-L297) 更新两个级别的名字，保留已提交过滤和可重复读缓存。
-- [ ] **1.6** [TranContext::commit()](../src/lsm/transation.cpp#L416) 本步只换立即写入分支的枚举名。
+- [x] **1.5** [TranContext::get()](../src/lsm/transation.cpp#L291-L297) 更新两个级别的名字，保留已提交过滤和可重复读缓存。
+- [ ] **1.6** [TranContext::commit()](../src/lsm/transation.cpp#L416-L417) 本步只换立即写入分支的枚举名。
 - [ ] **1.7** [TranContext::abort()](../src/lsm/transation.cpp#L567) 更新读未提交判断，保留回滚行为。
 - [ ] **1.8** [TranManager::new_tranc()](../src/lsm/transation.cpp#L1231) 更新合法级别检查，保持检查顺序。
 - [ ] **1.9** [bind_IsolationLevel()](../sdk/kopidb_pybind.cpp#L66) 直接绑定新枚举，同步 [Python 类型声明](../sdk/kopidb/kopidb/core/__init__.pyi#L5)，删除两处旧别名。
@@ -83,6 +83,8 @@
 <!-- /plan-progress -->
 
 ## 执行记录
+
+2026-12-16 步骤 1.5 已通过源码检查。对比 `72e728c`，`get()` 仅替换三处枚举引用。读未提交、读已提交仍每次重新查询，仅前者允许读取未提交版本。可重复读的版本上限与首次读取结果缓存未变。联编及单元测试待步骤 1.10。
 
 2026-12-16 步骤 1.4 已通过源码检查。对比 `72e728c` 与上一提交，`remove()` 已改用 `READ_UNCOMMITTED`，日志按隔离级别和 key 顺序传参。写 WAL、立即删除及暂存墓碑的逻辑未变。联编及单元测试待步骤 1.10。
 

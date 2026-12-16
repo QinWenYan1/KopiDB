@@ -413,8 +413,10 @@ bool TranContext::commit(bool test_fail) {
     return latest;
   };
 
+  // 读未提交事务已经在 put/remove 时直接写入引擎
+  // 提交时无需重复应用数据，也不参与暂存型事务的写冲突检查
   const bool write_immediately =
-      (isolation_level_ == IsolationLevel::READ_UNOP_COMMITTED);
+      (isolation_level_ == IsolationLevel::READ_UNCOMMITTED);
   bool conflict = false;
 
   // 4. 所有暂存型事务先检查全部写入，再应用任何一条修改
