@@ -39,9 +39,9 @@
 
 ### ② 简化提交入口
 
-- [ ] **2.1** 新增私有 `TranContext::commit_impl(bool test_fail)`，承接[原提交实现](../src/lsm/transation.cpp#L341)。保留线程检查、冲突判断、写日志和结束登记。仅测试开关开启且事务采用暂存写时，才跳过数据应用与完成标记。
-- [ ] **2.2** 将[公开声明](../include/lsm/transaction.h#L65)改为 `bool commit()`，实现只调用 `commit_impl(false)`。与 2.1 一并接通。复核 [bind_TranContext()](../sdk/kopidb_pybind.cpp#L48) 已使用无参入口。
-- [ ] **2.3** 在 [TranContext](../include/lsm/transaction.h#L44) 声明测试友元，在 `test/transaction_test_access.h` 定义测试辅助类。拟用 `TranContextTestAccess::commit_for_recovery_test()` 调用私有实现，迁移 [LSM 的 8 处](../test/test_lsm.cpp#L4309)和 [WAL 的 4 处](../test/test_wal.cpp#L1918)调用及相关注释。辅助类定义只放在测试目录。
+- [x] **2.1** 新增私有 [TranContext::commit_impl(bool test_fail)](../src/lsm/transation.cpp#L349)，承接原提交实现。保留线程检查、冲突判断、写日志和结束登记。仅测试开关开启且事务采用暂存写时，才跳过数据应用与完成标记。
+- [x] **2.2** 将[公开声明](../include/lsm/transaction.h#L65)改为 `bool commit()`，[实现](../src/lsm/transation.cpp#L339)只调用 `commit_impl(false)`。与 2.1 一并接通。复核 [bind_TranContext()](../sdk/kopidb_pybind.cpp#L48) 已使用无参入口。
+- [ ] **2.3** 在 [TranContext](../include/lsm/transaction.h#L47) 声明测试友元。测试目录已添加 [TranContextTestAccess::commit_for_recovery_test()](../test/transaction_test_access.h#L12)，[LSM 的 8 处](../test/test_lsm.cpp#L4313)和 [WAL 的 4 处](../test/test_wal.cpp#L1919)调用已迁移。待接通仓库中的头文件。
 - [ ] **2.4** 验证外部调用只支持无参提交。覆盖正常提交、重复结束、写冲突、缺失组件、日志失败、暂存数据重启恢复和读未提交正常完成。沿用 [Python 参数检查](../sdk/test_sdk.py#L237)。
 
 ### ③ 封装事务状态
@@ -83,6 +83,10 @@
 <!-- /plan-progress -->
 
 ## 执行记录
+
+2026-12-16 步骤 2.1、2.2 已验收。对比 `d191495` 与上一提交，线程检查保留公开方法名，之后的提交逻辑未变。用 `clang++ -std=c++20 -fsyntax-only` 检查引擎实现和外部调用，确认公开的无参 `commit()` 返回布尔值，外部不能传入测试参数或调用私有实现。Python 绑定仍调用无参入口。
+
+步骤 2.3、2.4 待仓库接通后验收。仅在临时源码副本的 `friend class LSMTest;` 下增加一行 `friend class TranContextTestAccess;`，按阶段①方式重建引擎、LSM/WAL 测试与 CPython 3.13 扩展。副本中常规用例 LSM 192/192、WAL 148/148、Python 18/18 通过，排除两个 BigPersistence 大型用例。当前仓库缺少该声明，暂不能编译这两个 C++ 测试目标。
 
 2026-12-16 阶段①已验收。步骤 1.8 复核 `65bb5e9`，非法编号仍在加锁和分配 ID 前拒绝。步骤 1.9、1.10 同步绑定、类型声明和四个测试文件的 212 处引用。新增 [C++ 编号用例](../test/test_lsm.cpp#L2817)，保留[非法编号不消耗 ID](../test/test_lsm.cpp#L2832)的断言。用新扩展检查 Python 枚举成员与类型声明逐项一致，旧别名及实验级别均未导出。
 

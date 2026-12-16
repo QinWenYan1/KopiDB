@@ -3,6 +3,7 @@
 #include "lsm/engine.h"
 #include "lsm/level_iterator.h"
 #include "sst/concact_iterator.h"
+#include "transaction_test_access.h"
 #include "transaction_test_thread.h"
 #include "utils/files.h"
 #include "wal/record.h"
@@ -32,6 +33,9 @@
 #endif
 
 namespace kopidb {
+
+// SDK 用户只能无参提交。即使将来有人给测试参数加上默认值，也应在编译期发现。
+static_assert(std::is_same_v<decltype(&TranContext::commit), bool (TranContext::*)()>);
 
 class LSMTest : public ::testing::Test {
 protected:
@@ -4306,7 +4310,8 @@ TEST_F(TranCommitTest, MissingComponentsDoNotApplyWritesOrEndTransaction) {
   no_manager.put("missing-manager", "v");
   const auto manager_operations = no_manager.operations;
   EXPECT_THROW(no_manager.commit(), std::logic_error);
-  EXPECT_THROW(no_manager.commit(true), std::logic_error);
+  EXPECT_THROW(TranContextTestAccess::commit_for_recovery_test(no_manager),
+               std::logic_error);
   EXPECT_FALSE(no_manager.isCommited);
   EXPECT_FALSE(no_manager.isAborted);
   EXPECT_EQ(no_manager.operations, manager_operations);
@@ -4314,13 +4319,14 @@ TEST_F(TranCommitTest, MissingComponentsDoNotApplyWritesOrEndTransaction) {
   auto no_engine = make_context(7, nullptr, manager, IsolationLevel::REPEATABLE_READ);
   const auto engine_operations = no_engine.operations;
   EXPECT_THROW(no_engine.commit(), std::logic_error);
-  EXPECT_THROW(no_engine.commit(true), std::logic_error);
+  EXPECT_THROW(TranContextTestAccess::commit_for_recovery_test(no_engine),
+               std::logic_error);
   EXPECT_FALSE(no_engine.isCommited);
   EXPECT_FALSE(no_engine.isAborted);
   EXPECT_EQ(no_engine.operations, engine_operations);
 }
 
-// 目的：暂存型事务 commit(true) 确认日志提交，但不写数据或完成标记。
+// 目的：模拟暂存型事务已写出 COMMIT，但尚未写入数据和完成标记。
 // 读已提交和可重复读都要写出完整 WAL，保持内存数据不变，并结束事务。
 TEST_F(TranCommitTest, TestFailStagedCommitWritesOnlyWal) {
   auto base = manager->new_tranc(IsolationLevel::READ_COMMITTED);
@@ -4349,7 +4355,7 @@ TEST_F(TranCommitTest, TestFailStagedCommitWritesOnlyWal) {
     auto expected_wal = read_wal();
     EXPECT_TRUE(manager->should_skip_read(id, true));
 
-    ASSERT_TRUE(context->commit(true));
+    ASSERT_TRUE(TranContextTestAccess::commit_for_recovery_test(*context));
     EXPECT_TRUE(context->isCommited);
     EXPECT_FALSE(context->isAborted);
     EXPECT_FALSE(manager->should_skip_read(id, true));
@@ -4362,7 +4368,7 @@ TEST_F(TranCommitTest, TestFailStagedCommitWritesOnlyWal) {
     EXPECT_EQ(read_wal(), expected_wal);
     EXPECT_EQ(context->operations.back().getOperationType(),
               OperationType::OP_COMMIT);
-    EXPECT_FALSE(context->commit(true));
+    EXPECT_FALSE(TranContextTestAccess::commit_for_recovery_test(*context));
     EXPECT_FALSE(context->abort());
     EXPECT_EQ(read_wal(), expected_wal);
   }
@@ -4391,7 +4397,7 @@ TEST_F(LSMTest, TestFailCommitPreservesGapAndRecoversAfterRestart) {
       skipped->put("changed", "recovered");
       skipped->remove("removed");
       skipped->put("new", "recovered");
-      ASSERT_TRUE(skipped->commit(true));
+      ASSERT_TRUE(TranContextTestAccess::commit_for_recovery_test(*skipped));
       auto later = db.begin_tran(IsolationLevel::READ_COMMITTED);
       later_id = later->tranc_id_;
       later->put("later", "value");
@@ -4424,7 +4430,7 @@ TEST_F(LSMTest, TestFailCommitPreservesGapAndRecoversAfterRestart) {
   }
 }
 
-// 目的：RU 的数据已经在 put/remove 时应用，commit(true) 仍应正常写 COMMIT 和完成标记。
+// 目的：RU 的数据已在 put/remove 时应用，走恢复测试入口仍应写出 COMMIT 和完成标记。
 // 后续真实刷盘可登记完成，不能将 RU 错当成需要跳过数据应用的暂存事务。
 TEST_F(TranCommitTest, TestFailReadUncommittedStillFinishesNormally) {
   auto base = manager->new_tranc(IsolationLevel::READ_COMMITTED);
@@ -4443,7 +4449,7 @@ TEST_F(TranCommitTest, TestFailReadUncommittedStillFinishesNormally) {
   expected_wal.push_back(Record::commitRecord(id));
   EXPECT_TRUE(manager->should_skip_read(id, true));
 
-  ASSERT_TRUE(context->commit(true));
+  ASSERT_TRUE(TranContextTestAccess::commit_for_recovery_test(*context));
   EXPECT_TRUE(context->isCommited);
   EXPECT_FALSE(context->isAborted);
   EXPECT_FALSE(manager->should_skip_read(id, true));
@@ -4455,7 +4461,7 @@ TEST_F(TranCommitTest, TestFailReadUncommittedStillFinishesNormally) {
   EXPECT_EQ(manager->get_checkpoint_tranc_id(), id);
 }
 
-// 目的：test_fail 不绕过提交前的冲突检查；失败事务不写 COMMIT，也不应用暂存值。
+// 目的：恢复测试入口仍须检查写冲突。冲突后不写 COMMIT，也不应用暂存值。
 TEST_F(TranCommitTest, TestFailDoesNotBypassWriteConflicts) {
   const auto read_wal = [&] {
     auto file = FileObj::open(test_dir + "/wal.0", false);
@@ -4479,7 +4485,7 @@ TEST_F(TranCommitTest, TestFailDoesNotBypassWriteConflicts) {
     }).get();
     const auto before = read_wal();
 
-    EXPECT_FALSE(older->commit(true));
+    EXPECT_FALSE(TranContextTestAccess::commit_for_recovery_test(*older));
     EXPECT_FALSE(older->isCommited);
     EXPECT_TRUE(older->isAborted);
     EXPECT_TRUE(manager->is_aborted(older->tranc_id_));
@@ -4621,7 +4627,7 @@ TEST_F(LSMTest, TrancIdTest) {
 
 namespace {
 
-// 为启动恢复测试准备真实 WAL 字节，不经过尚未完成的 commit(true) 故障入口。
+// 按指定顺序写入 WAL 字节，让启动测试能独立构造需要重放的日志。
 void write_startup_wal(const std::filesystem::path &path,
                        const std::vector<Record> &records) {
   std::vector<uint8_t> bytes;
@@ -4832,8 +4838,8 @@ TEST_F(LSMTest, Recover) {
       tran_ctx->put(key, value);
     }
 
-    // 提交事务时true表示不会真正写入
-    tran_ctx->commit(true);
+    // 让这 100 次写入只留在 WAL 中，验证重开后能恢复全部数据。
+    ASSERT_TRUE(TranContextTestAccess::commit_for_recovery_test(*tran_ctx));
   }
   {
     LSM lsm(test_dir);

@@ -3,6 +3,7 @@
 #include "lsm/engine.h"
 #include "config/config.h"
 #include "lsm/transaction.h"
+#include "transaction_test_access.h"
 #include "transaction_test_thread.h"
 #include "wal/wal.h"
 #include <chrono>
@@ -1915,7 +1916,8 @@ TEST_F(TranCommitWALTest, TestFailStillPropagatesWalFailure) {
   const std::vector<Record> occupied{Record::createRecord(99)};
   write_wal_records(dir / "wal.1", occupied);
 
-  EXPECT_THROW(transaction->commit(true), std::runtime_error);
+  EXPECT_THROW(TranContextTestAccess::commit_for_recovery_test(*transaction),
+               std::runtime_error);
   EXPECT_FALSE(transaction->isCommited);
   EXPECT_FALSE(transaction->isAborted);
   EXPECT_TRUE(manager->should_skip_read(transaction->tranc_id_, true));
@@ -3196,7 +3198,7 @@ TEST_F(LSMStartupWALTest, ClearThenDirectWriteSurvivesProcessExit) {
       << "clear 后成功返回的写入应可恢复；重启前 WAL 文件数=" << wal_count;
 }
 
-// 目的：commit(true) 已确认 WAL 但未应用暂存数据，随后直接退出、不执行析构。
+// 目的：在 WAL 已确认提交但暂存数据尚未应用时直接退出，不执行析构。
 // 重启必须通过日志应用更新、删除和新增；不能依赖正常关闭时刷出测试数据。
 TEST_F(LSMStartupWALTest, CommitTestFailSurvivesExitBeforeApplyingData) {
   ::testing::FLAGS_gtest_death_test_style = "threadsafe";
@@ -3211,7 +3213,7 @@ TEST_F(LSMStartupWALTest, CommitTestFailSurvivesExitBeforeApplyingData) {
           transaction->put("updated", "new");
           transaction->remove("deleted");
           transaction->put("added", "value");
-          if (!transaction->commit(true))
+          if (!TranContextTestAccess::commit_for_recovery_test(*transaction))
             std::_Exit(95);
           if (db.get("updated") != std::make_optional(std::string("old")) ||
               db.get("deleted") != std::make_optional(std::string("old")) ||
@@ -3789,7 +3791,9 @@ TEST_F(WALTest, PartialFlushRecoveryTest) {
     tran_ctx1.run([](TranContext &tx) { tx.put("key3", "value3"); });
     tran_ctx3->put("key4", "value4");
     // 第一笔只把提交决定写入 WAL，重开时重放。
-    ASSERT_TRUE(tran_ctx1.run([](TranContext &tx) { return tx.commit(true); }));
+    ASSERT_TRUE(tran_ctx1.run([](TranContext &tx) {
+      return TranContextTestAccess::commit_for_recovery_test(tx);
+    }));
   }
   {
     LSM lsm(test_dir);
@@ -3826,7 +3830,7 @@ TEST_F(WALTest, ConcurrentTransactionsTest) {
       global_ctx->put("key" + std::to_string(-1) + "-" + std::to_string(j),
                 "value" + std::to_string(j));
     }
-    global_ctx->commit(true);
+    ASSERT_TRUE(TranContextTestAccess::commit_for_recovery_test(*global_ctx));
   }
 
   // 崩溃恢复后验证
