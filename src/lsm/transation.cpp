@@ -565,9 +565,12 @@ bool TranContext::abort() {
   // 在追加 ROLLBACK 前检查，避免追加操作掩盖原有的计数错误
   if (wal_written_count_ > operations.size())
     throw std::logic_error("TranContext::abort: invalid WAL record count");
-
+  
+  // 读未提交事务在 put/remove 时就会尝试写入 WAL。
+  // 回滚时需要考虑这些操作可能已经写入日志，
+  // 从而决定是否需要追加 ROLLBACK 记录。
   const bool write_immediately =
-      (isolation_level_ == IsolationLevel::READ_UNOP_COMMITTED);
+      (isolation_level_ == IsolationLevel::READ_UNCOMMITTED);
 
   // 已经确认发送过日志，需要再记录这笔事务被取消
   bool need_rollback_log = wal_written_count_ != 0;
