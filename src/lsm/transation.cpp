@@ -1234,8 +1234,8 @@ TranManager::new_tranc(const IsolationLevel &isolation_level) {
   //
   // 在加锁和分配事务 ID 之前拒绝非法请求，
   // 避免创建无效上下文、消耗事务 ID 或影响检查点推进。
-  if (isolation_level != IsolationLevel::READ_UNOP_COMMITTED &&
-      isolation_level != IsolationLevel::READ_OP_COMMITTED &&
+  if (isolation_level != IsolationLevel::READ_UNCOMMITTED &&
+      isolation_level != IsolationLevel::READ_COMMITTED &&
       isolation_level != IsolationLevel::REPEATABLE_READ) {
     throw std::invalid_argument(
         "TranManager::new_tranc: unsupported isolation level");
