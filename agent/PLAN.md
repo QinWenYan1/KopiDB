@@ -13,8 +13,8 @@
 | 阶段 | 任务与改动 | 验收标准 | 状态 |
 | --- | --- | --- | --- |
 | ① 统一隔离级别 | 修改 `IsolationLevel`、事务调用点和 Python 绑定，两端使用相同的三个名称。 | 编号 0、1、2 与读取行为保持一致，旧别名不可用，无效编号仍在分配 ID 前拒绝。 | 已完成 |
-| ② 简化提交入口 | 公开 `commit()`，将恢复测试开关移到私有 `commit_impl()`。 | 普通用户不能传测试参数。原有写冲突、重启恢复及读未提交的完成标记测试通过。 | 进行中 |
-| ③ 封装事务状态 | 新增 `get_tranc_id()`，迁移 `LSM::begin_tran()` 和测试后，将八个成员设为私有。 | 用户可查询 ID 和隔离级别，无法直接改写内部状态。创建线程检查及白盒测试保留。 | 待开始 |
+| ② 简化提交入口 | 公开 `commit()`，将恢复测试开关移到私有 `commit_impl()`。 | 普通用户不能传测试参数。原有写冲突、重启恢复及读未提交的完成标记测试通过。 | 已完成 |
+| ③ 封装事务状态 | 新增 `get_tranc_id()`，迁移 `LSM::begin_tran()` 和测试后，将八个成员设为私有。 | 用户可查询 ID 和隔离级别，无法直接改写内部状态。创建线程检查及白盒测试保留。 | 进行中 |
 | ④ Python 自动结束事务 | 在 `api.py` 添加 `__enter__()` 和 `__exit__()`，保留手动用法。 | 正常退出提交，业务异常触发回滚，写冲突可见，提交异常不会触发二次结束。 | 待开始 |
 | ⑤ 回归与升级说明 | 对齐版本配置，重建并回归两端，同步双语首页和接入文档。 | 常规回归通过，示例与真实 API 一致，旧调用方能找到迁移办法。 | 待开始 |
 | ⑥ 构建与独立安装 | 用现有脚本生成 C++ 压缩包和 Python wheel，分别在仓库外接入。 | 两端均能独立运行、提交、回滚和重开。加载的库来自受测包。 | 待开始 |
@@ -40,16 +40,16 @@
 ### ② 简化提交入口
 
 - [x] **2.1** 新增私有 [TranContext::commit_impl(bool test_fail)](../src/lsm/transation.cpp#L349)，承接原提交实现。保留线程检查、冲突判断、写日志和结束登记。仅测试开关开启且事务采用暂存写时，才跳过数据应用与完成标记。
-- [x] **2.2** 将[公开声明](../include/lsm/transaction.h#L65)改为 `bool commit()`，[实现](../src/lsm/transation.cpp#L339)只调用 `commit_impl(false)`。与 2.1 一并接通。复核 [bind_TranContext()](../sdk/kopidb_pybind.cpp#L48) 已使用无参入口。
-- [ ] **2.3** 在 [TranContext](../include/lsm/transaction.h#L47) 声明测试友元。测试目录已添加 [TranContextTestAccess::commit_for_recovery_test()](../test/transaction_test_access.h#L12)，[LSM 的 8 处](../test/test_lsm.cpp#L4313)和 [WAL 的 4 处](../test/test_wal.cpp#L1919)调用已迁移。待接通仓库中的头文件。
-- [ ] **2.4** 验证外部调用只支持无参提交。覆盖正常提交、重复结束、写冲突、缺失组件、日志失败、暂存数据重启恢复和读未提交正常完成。沿用 [Python 参数检查](../sdk/test_sdk.py#L237)。
+- [x] **2.2** 将[公开声明](../include/lsm/transaction.h#L73)改为 `bool commit()`，[实现](../src/lsm/transation.cpp#L339)只调用 `commit_impl(false)`。与 2.1 一并接通。复核 [bind_TranContext()](../sdk/kopidb_pybind.cpp#L48) 已使用无参入口。
+- [x] **2.3** 在 [TranContext](../include/lsm/transaction.h#L51) 声明测试友元。测试目录已添加 [TranContextTestAccess::commit_for_recovery_test()](../test/transaction_test_access.h#L12)，[LSM 的 8 处](../test/test_lsm.cpp#L4313)和 [WAL 的 4 处](../test/test_wal.cpp#L1919)调用已迁移。
+- [x] **2.4** 验证外部调用只支持无参提交。覆盖正常提交、重复结束、写冲突、缺失组件、日志失败、暂存数据重启恢复和读未提交正常完成。沿用 [Python 参数检查](../sdk/test_sdk.py#L237)。
 
 ### ③ 封装事务状态
 
-- [ ] **3.1** 在 [get_isolation_level()](../include/lsm/transaction.h#L71) 旁新增 C++ `uint64_t get_tranc_id() const`，沿用[创建线程检查](../src/lsm/transation.cpp#L634)，只返回本次事务的 ID。
+- [ ] **3.1** 在 [get_isolation_level()](../include/lsm/transaction.h#L75) 旁新增 C++ `uint64_t get_tranc_id() const`，在[对应定义](../src/lsm/transation.cpp#L650-L654)之后实现，沿用[创建线程检查](../src/lsm/transation.cpp#L250)，只返回本次事务的 ID。
 - [ ] **3.2** [LSM::begin_tran()](../src/lsm/engine.cpp#L1503) 用新接口读取日志所需的 ID，仍由管理器创建事务。
-- [ ] **3.3** 迁移阶段①的四个 C++ 测试文件。优先使用两个只读接口，确需观察内部状态或构造结束状态的用例复用 2.3 的辅助类。区分 [SearchItem](../test/test_lsm.cpp#L161) 等同名字段，跨线程用例在[创建线程](../test/transaction_test_thread.h)执行合法调用。
-- [ ] **3.4** 将 [TranContext 的第二段 public](../include/lsm/transaction.h#L73) 改为私有，保留成员顺序。覆盖 `engine_`、`tranManager_`、`tranc_id_`、`operations`、`temp_map_`、`isCommited`、`isAborted` 和 `isolation_level_`。
+- [ ] **3.3** 迁移阶段①的四个 C++ 测试文件。优先使用两个只读接口，确需观察内部状态或构造结束状态的用例复用 2.3 的辅助类。区分 [SearchItem](../test/test_lsm.cpp#L162-L165) 等同名字段，跨线程用例在[创建线程](../test/transaction_test_thread.h)执行合法调用。
+- [ ] **3.4** 将 [TranContext 的第二段 public](../include/lsm/transaction.h#L77) 改为私有，保留成员顺序。覆盖 `engine_`、`tranManager_`、`tranc_id_`、`operations`、`temp_map_`、`isCommited`、`isAborted` 和 `isolation_level_`。
 - [ ] **3.5** 检查外部程序无法直接访问八个字段。验证两个事务 ID 独立、同一事务的句柄副本读到相同 ID、其他线程调用被拒绝，迁移后的测试保留原断言含义。
 
 ### ④ Python 自动结束事务
@@ -84,9 +84,13 @@
 
 ## 执行记录
 
+2026-12-17 步骤 2.3、2.4 已验收。直接从仓库提交 `106129f` 重建 24 个引擎源文件、两个 C++ 测试程序和 CPython 3.13 扩展。使用 `clang++ -std=c++20 -Iinclude -fsyntax-only` 检查包含 `lsm/engine.h` 的外部调用方，确认 `commit()` 返回布尔值，`commit(true)`、`commit(false)` 和直接调用 `commit_impl(true)` 均不可用。
+
+独立临时目录运行 `test_lsm` 192/192、`test_wal` 148/148 和 `python3.13 test_sdk.py -v` 18/18，合计 358/358。仅排除 `LSMTest.BigPersistence` 和 `LSMTest.BigPersistence2`。覆盖写冲突、跨线程拒绝、WAL 写入失败、恢复测试分支和重启重放。已清理本轮临时目录。
+
 2026-12-16 步骤 2.1、2.2 已验收。对比 `d191495` 与上一提交，线程检查保留公开方法名，之后的提交逻辑未变。用 `clang++ -std=c++20 -fsyntax-only` 检查引擎实现和外部调用，确认公开的无参 `commit()` 返回布尔值，外部不能传入测试参数或调用私有实现。Python 绑定仍调用无参入口。
 
-步骤 2.3、2.4 待仓库接通后验收。仅在临时源码副本的 `friend class LSMTest;` 下增加一行 `friend class TranContextTestAccess;`，按阶段①方式重建引擎、LSM/WAL 测试与 CPython 3.13 扩展。副本中常规用例 LSM 192/192、WAL 148/148、Python 18/18 通过，排除两个 BigPersistence 大型用例。当前仓库缺少该声明，暂不能编译这两个 C++ 测试目标。
+2026-12-16 步骤 2.3、2.4 预验证。仅在临时源码副本中增加测试友元声明，常规用例 LSM 192/192、WAL 148/148、Python 18/18 通过。仓库源码的正式验收见 12 月 17 日记录。
 
 2026-12-16 阶段①已验收。步骤 1.8 复核 `65bb5e9`，非法编号仍在加锁和分配 ID 前拒绝。步骤 1.9、1.10 同步绑定、类型声明和四个测试文件的 212 处引用。新增 [C++ 编号用例](../test/test_lsm.cpp#L2817)，保留[非法编号不消耗 ID](../test/test_lsm.cpp#L2832)的断言。用新扩展检查 Python 枚举成员与类型声明逐项一致，旧别名及实验级别均未导出。
 
