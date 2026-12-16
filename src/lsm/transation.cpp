@@ -217,7 +217,7 @@ void TranContext::remove(const std::string &key) {
 
   // 3. 按隔离级别决定立即写入墓碑还是暂存墓碑
   auto isolation_level = get_isolation_level();
-  if (isolation_level == IsolationLevel::READ_UNOP_COMMITTED) {
+  if (isolation_level == IsolationLevel::READ_UNCOMMITTED) {
     // RU 会立即修改引擎，因此先写出删除日志。
     // 首次发送会包含 CREATE；后续只发送尚未写出的记录。
     //
@@ -229,9 +229,9 @@ void TranContext::remove(const std::string &key) {
     // 不需要备份旧值：取消事务后，由查询过滤排除这个墓碑版本
     engine_->remove(key, tranc_id_);
 
-    spdlog::trace(
-        "TranContext--READ_UNOP_COMMITTED: remove({}) applied to memtable",
-        key);
+   spdlog::trace(
+    "TranContext--{}: remove({}) applied to memtable",
+    isolation_level_to_string(isolation_level), key);
 
     return;
   }
