@@ -62,11 +62,11 @@ public:
   TranContext(TranContext &&) = delete;
   TranContext &operator=(TranContext &&) = delete;
 
-  // test_fail 仅用于恢复测试：
-  // 暂存型事务确认 COMMIT 日志写出后，跳过数据应用和完成标记
-  // 仍登记提交并返回 true，供测试关闭重启后验证 WAL 恢复
-  // 不会终止进程；RU 忽略此开关，正常提交
-  bool commit(bool test_fail = false);
+  // 提交当前事务。
+  // 提交成功返回 true。
+  // 发生写冲突时，事务自动取消并返回 false。
+  // 已经结束的事务再次提交也会返回 false。
+  bool commit();
   bool abort();
   enum IsolationLevel get_isolation_level();
 
@@ -85,6 +85,16 @@ private:
   const std::thread::id owner_thread_id_ = std::this_thread::get_id();
 
   void require_owner_thread(const char *ope) const;
+
+  // 提交事务的内部实现。
+  // test_fail 仅供 WAL 恢复测试使用。
+  //
+  // true 时，暂存型事务在确认 COMMIT 日志写出后，
+  // 故意跳过数据应用和完成标记，模拟数据等待重启恢复的状态。
+  //
+  // 读未提交事务此前已经直接写入引擎，仍按正常流程结束。
+  bool commit_impl(bool test_fail);
+
   // 将 operations 中尚未写入 WAL 的部分写出
   // 成功后更新已写条数；失败抛异常，不推进计数
   void persist_pending_wal_();

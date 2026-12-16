@@ -334,13 +334,23 @@ std::optional<std::string> TranContext::get(const std::string &key) {
 }
 
 // Lab 5.2 commit 实现
-// commit() 提交流程：
+// 对外只提供正常提交入口。
+// 用户无法通过参数跳过数据应用或事务完成标记。
+bool TranContext::commit() {
+  return commit_impl(false);
+}
+
+// commit_impl() 提交流程：
 // 检查冲突 → 写出 COMMIT → 应用数据 → 登记完成 → 按容量冻结、刷盘
 // 冲突时取消整笔事务；暂存修改尚未写入，因此不需要恢复数据库旧值
 // 同一个 TranContext 的操作由调用者串行执行
-bool TranContext::commit(bool test_fail) {
+// 对外只提供正常提交入口。
+// 用户无法通过参数跳过数据应用或事务完成标记。
+bool TranContext::commit_impl(bool test_fail) {
+  // 普通提交和恢复测试都必须遵守事务的线程归属约定。
+  // 使用公开接口名称，让异常信息仍然指向用户调用的 commit()。
   // 先确认调用线程，避免外线程追加写入记录、修改暂存值或直接写入 MemTable
-  require_owner_thread(__func__);
+  require_owner_thread("commit");
   spdlog::info("TranContext--commit(): Starting commit for transaction ID={}",
                tranc_id_);
 
