@@ -1,104 +1,87 @@
 # KopiDB 当前计划
 
-## 简化事务接口 · 2026-12-14
+## C++ 与 Python SDK v0.2.0 · 2026-12-16
 
-**目标**　允许一个线程同时持有多笔独立的显式事务，期间也可以直接写入同一个 DB。调用哪个对象决定操作归属。C++ 和 Python 提供读未提交、读已提交、可重复读三个隔离级别，移除实验性的 `SERIALIZABLE`。
+**目标**　在同一个 GitHub Release 提供 macOS arm64 的 C++ SDK 和标准 CPython 3.13 wheel。两端支持相同的三种隔离级别和无参提交。C++ 用户通过只读接口查询事务信息，Python 用户可选择手动结束事务或使用 `with`。
 
-**验收结果**　2026-12-16 完成全部 13 项。12 月 15 日常规回归通过 616/616。最后一次提交仅删除两行注释，已核对差异，未重复运行测试。当前行为与原方案见 [STATE](STATE.md#当前进度)。
+**完成标准**　从发布页下载的两份包与本轮独立安装通过的文件校验值一致，使用者按双语首页即可运行示例。源码验证、包验证、用户实际发布分别记录。范围依据见 [STATE](STATE.md#next-work)。
 
-**预期行为**　同一线程开启 `tx1` 和 `tx2`，用两个事务和一次 `db.put()` 分别写入三个不同的 key。若 `tx1->abort()`、`tx2->commit()` 成功，重开后只能读到第二笔事务和普通写的值。每笔事务由创建线程显式结束。同一个句柄的副本共享同一笔事务。普通批量写入仍按批次分配 ID。
+**分工**　用户手写 `include/` 与 `src/`，并执行 Git 操作和 GitHub 发布。助手逐函数给出位置与实现，负责测试、Python 绑定与封装、文档、版本配置、打包及发布指引。沿用现有事务算法、WAL 和磁盘格式。
+
+**时间粗估**　① 10～20 分钟，② 15～30 分钟，③ 40～90 分钟，④ 20～40 分钟，⑤～⑦ 合计 1～2 小时。按依赖就绪、常规回归顺利估算，不含等候审阅和手动发布的时间。进度按验收项计数，每项耗时不同。
 
 | 阶段 | 任务与改动 | 验收标准 | 状态 |
 | --- | --- | --- | --- |
-| ① 普通写独立执行 | 放开 `LSM` 四个写入口，清理 `require_direct_write_allowed()`。 | 同线程同库的普通写入和删除独立生效，显式事务回滚后仍可读到其结果。保留空批次、参数校验、版本分配及 WAL 行为。 | 已完成 |
-| ② 同线程多笔事务 | 调整 `new_tranc()` 和结束登记，移除单一线程槽。 | 同库和跨库均可交错开启事务。结束其中一笔后，其余事务仍能操作。跨线程误用继续抛错。 | 已完成 |
-| ③ 移除实验级别 | 清理 `SERIALIZABLE` 专用分支、C++ 枚举和 Python 导出。 | 三个保留级别能正确创建和查询。无效级别在分配 ID 前被拒绝。可重复读缓存及暂存写冲突检查通过回归。 | 已完成 |
-| ④ 文档与回归 | 同步双语首页、使用手册和包内说明，验证 C++ 与 Python 接口。 | 示例、类型声明和运行结果一致。混合读写、回滚、重开、线程归属及剩余三级的对应测试通过。 | 已完成 |
+| ① 统一隔离级别 | 修改 `IsolationLevel`、事务调用点和 Python 绑定，两端使用相同的三个名称。 | 编号 0、1、2 与读取行为保持一致，旧别名不可用，无效编号仍在分配 ID 前拒绝。 | 进行中 |
+| ② 简化提交入口 | 公开 `commit()`，将恢复测试开关移到私有 `commit_impl()`。 | 普通用户不能传测试参数。原有写冲突、重启恢复及读未提交的完成标记测试通过。 | 待开始 |
+| ③ 封装事务状态 | 新增 `get_tranc_id()`，迁移 `LSM::begin_tran()` 和测试后，将八个成员设为私有。 | 用户可查询 ID 和隔离级别，无法直接改写内部状态。创建线程检查及白盒测试保留。 | 待开始 |
+| ④ Python 自动结束事务 | 在 `api.py` 添加 `__enter__()` 和 `__exit__()`，保留手动用法。 | 正常退出提交，业务异常触发回滚，写冲突可见，提交异常不会触发二次结束。 | 待开始 |
+| ⑤ 回归与升级说明 | 对齐版本配置，重建并回归两端，同步双语首页和接入文档。 | 常规回归通过，示例与真实 API 一致，旧调用方能找到迁移办法。 | 待开始 |
+| ⑥ 构建与独立安装 | 用现有脚本生成 C++ 压缩包和 Python wheel，分别在仓库外接入。 | 两端均能独立运行、提交、回滚和重开。加载的库来自受测包。 | 待开始 |
+| ⑦ 联合发布 | 为两个包生成校验文件，准备双语发布说明，由用户发布 `v0.2.0`。 | 同一标签指向对应源码，四个附件可下载，下载文件通过校验及示例复核。 | 待开始 |
 
-<!-- plan-progress: 简化事务接口 -->
+<!-- plan-progress: C++ 与 Python SDK v0.2.0 -->
 
-### ① 普通写独立执行
+### ① 统一隔离级别
 
-先去掉普通写对单一线程槽的依赖，再开放第二笔事务，避免较早的事务被槽覆盖后导致检查结果前后不一致。[A21](AUDIT.md#a21)
+按函数记录修改。1.1～1.9 属于同一次改名，逐处核对后统一编译，避免在旧调用点仍引用旧枚举时反复构建。只替换隔离级别，保留 `TransactionState::OP_COMMITTED`。
 
-- [x] **1.1** [LSM::put()](../src/lsm/engine.cpp#L1204) 移除同线程活跃事务检查。保留独立 ID、日志、数据应用、结束登记和完成标记。
-- [x] **1.2** [LSM::put_batch()](../src/lsm/engine.cpp#L1269) 放开整批写入，保留全批参数检查和输入顺序。
-- [x] **1.3** [LSM::remove()](../src/lsm/engine.cpp#L1332) 允许独立删除，仍以本次操作的 ID 写墓碑。
-- [x] **1.4** [LSM::remove_batch()](../src/lsm/engine.cpp#L1385) 允许整批独立删除，验证空批次和整批 ID。
-- [x] **1.5** 删除 `TranManager::require_direct_write_allowed()` 的声明和定义。保留 `thread_transaction_` 至阶段②清理其余引用。
+- [ ] **1.1** [IsolationLevel](../include/lsm/transaction.h#L21) 只定义 `READ_UNCOMMITTED = 0`、`READ_COMMITTED = 1`、`REPEATABLE_READ = 2`，不保留旧别名。
+- [ ] **1.2** [isolation_level_to_string()](../src/lsm/transation.cpp#L23) 同步分支与日志中的名称。
+- [ ] **1.3** [TranContext::put()](../src/lsm/transation.cpp#L150) 更新读未提交判断，保留立即写入路径。
+- [ ] **1.4** [TranContext::remove()](../src/lsm/transation.cpp#L219) 更新判断和删除日志，保留墓碑处理。
+- [ ] **1.5** [TranContext::get()](../src/lsm/transation.cpp#L291) 更新两个级别的名字，保留已提交过滤和可重复读缓存。
+- [ ] **1.6** [TranContext::commit()](../src/lsm/transation.cpp#L416) 本步只换立即写入分支的枚举名。
+- [ ] **1.7** [TranContext::abort()](../src/lsm/transation.cpp#L567) 更新读未提交判断，保留回滚行为。
+- [ ] **1.8** [TranManager::new_tranc()](../src/lsm/transation.cpp#L1231) 更新合法级别检查，保持检查顺序。
+- [ ] **1.9** [bind_IsolationLevel()](../sdk/kopidb_pybind.cpp#L66) 直接绑定新枚举，同步 [Python 类型声明](../sdk/kopidb/kopidb/core/__init__.pyi#L5)，删除两处旧别名。
+- [ ] **1.10** 迁移 [LSM](../test/test_lsm.cpp)、[WAL](../test/test_wal.cpp)、[Compact](../test/test_compact.cpp)、[WiscKey](../test/test_wisckey.cpp) 及 [Python 枚举用例](../sdk/test_sdk.py#L244)。重建后验证三种级别可创建和查询，旧名不可用，旧编号 3 仍被拒绝。
 
-随每项修改迁移原来的拒绝用例，保留非法参数、空批次及 WAL 检查。单删与批删已拆开验证。[单写](../test/test_lsm.cpp#L1255) · [批写](../test/test_lsm.cpp#L1381) · [单删](../test/test_lsm.cpp#L1539) · [批删](../test/test_lsm.cpp#L1589)
+### ② 简化提交入口
 
-同 key 对照沿用[已有跨线程用例](../test/test_lsm.cpp#L1321)。同线程下，较早的读已提交事务暂存 `k=A` 和 `extra`，随后 `db.put("k", "B")` 成功。旧事务提交应返回 `false`，重开后 `k=B` 且 `extra` 不存在。读未提交仍按最大可见版本读取，沿用 [A23](AUDIT.md#a23) 的判断。
+- [ ] **2.1** 新增私有 `TranContext::commit_impl(bool test_fail)`，承接[原提交实现](../src/lsm/transation.cpp#L340)。保留线程检查、冲突判断、写日志和结束登记。仅测试开关开启且事务采用暂存写时，才跳过数据应用与完成标记。
+- [ ] **2.2** 将[公开声明](../include/lsm/transaction.h#L65)改为 `bool commit()`，实现只调用 `commit_impl(false)`。与 2.1 一并接通。复核 [bind_TranContext()](../sdk/kopidb_pybind.cpp#L48) 已使用无参入口。
+- [ ] **2.3** 在 [TranContext](../include/lsm/transaction.h#L44) 声明测试友元，在 `test/transaction_test_access.h` 定义测试辅助类。拟用 `TranContextTestAccess::commit_for_recovery_test()` 调用私有实现，迁移 [LSM 的 8 处](../test/test_lsm.cpp#L4295)和 [WAL 的 4 处](../test/test_wal.cpp#L1918)调用及相关注释。辅助类定义只放在测试目录。
+- [ ] **2.4** 验证外部调用只支持无参提交。覆盖正常提交、重复结束、写冲突、缺失组件、日志失败、暂存数据重启恢复和读未提交正常完成。沿用 [Python 参数检查](../sdk/test_sdk.py#L237)。
 
-### ② 同线程多笔事务
+### ③ 封装事务状态
 
-- [x] **2.1** [TranManager::new_tranc()](../src/lsm/transation.cpp#L1220) 去掉第二笔事务的拒绝和线程槽赋值。每次创建独立上下文，仍由 `activeTrans_` 按 ID 管理。
-- [x] **2.2** [TranManager::add_ready_to_flush_tranc_id()](../src/lsm/transation.cpp#L1093) 只移除对应活跃事务，保留回滚名单、刷盘登记与异常保护。已移除 `thread_transaction_` 及其清理逻辑。
+- [ ] **3.1** 在 [get_isolation_level()](../include/lsm/transaction.h#L71) 旁新增 C++ `uint64_t get_tranc_id() const`，沿用[创建线程检查](../src/lsm/transation.cpp#L634)，只返回本次事务的 ID。
+- [ ] **3.2** [LSM::begin_tran()](../src/lsm/engine.cpp#L1503) 用新接口读取日志所需的 ID，仍由管理器创建事务。
+- [ ] **3.3** 迁移阶段①的四个 C++ 测试文件。优先使用两个只读接口，确需观察内部状态或构造结束状态的用例复用 2.3 的辅助类。区分 [SearchItem](../test/test_lsm.cpp#L161) 等同名字段，跨线程用例在[创建线程](../test/transaction_test_thread.h)执行合法调用。
+- [ ] **3.4** 将 [TranContext 的第二段 public](../include/lsm/transaction.h#L73) 改为私有，保留成员顺序。覆盖 `engine_`、`tranManager_`、`tranc_id_`、`operations`、`temp_map_`、`isCommited`、`isAborted` 和 `isolation_level_`。
+- [ ] **3.5** 检查外部程序无法直接访问八个字段。验证两个事务 ID 独立、同一事务的句柄副本读到相同 ID、其他线程调用被拒绝，迁移后的测试保留原断言含义。
 
-- 迁移[同库](../test/test_lsm.cpp#L2693)与[跨库](../test/test_lsm.cpp#L2723)两个用例，允许同一线程交错使用独立事务。同库 ID 唯一，跨库相同数字 ID 互不干扰。分别验证先结束较早和较晚的事务。
-- [同库交错结束](../test/test_lsm.cpp#L2745)用例先存入 `k=old`。A 用读未提交写入 `k=new`，B 结束后 A 仍在[活跃表](../src/lsm/transation.cpp#L1088)中。此时用读已提交查询应得到 `old`，[清空数据库](../src/lsm/transation.cpp#L719)仍须拒绝。所有事务结束后才允许清空。保留[创建线程检查](../src/lsm/transation.cpp#L249)、句柄共享规则和已有并发用例。
-- 本阶段就从当前源码重建 Python 扩展，原样运行 [test_transaction_write_conflict](../sdk/test_sdk.py#L208)。确认第二笔能创建，较新的事务先提交成功，较早的事务因同 key 冲突整笔失败。修改前的失败见 [A24](AUDIT.md#a24)。
+### ④ Python 自动结束事务
 
-### ③ 移除实验级别
+- [ ] **4.1** 在 [Python TranContext](../sdk/kopidb/kopidb/api.py#L56) 新增 `__enter__()`，返回 [begin_tran()](../sdk/kopidb/kopidb/api.py#L122) 已创建的事务，不再申请第二个 ID。
+- [ ] **4.2** 新增 `__exit__()`。正常离开时调用一次 `commit()`，返回 `False` 时明确报错。提交抛出的异常直接传播，不追加回滚。业务异常离开时尝试 `abort()`，保留原异常，回滚失败也要可追查。
+- [ ] **4.3** 在 [sdk/test_sdk.py](../sdk/test_sdk.py#L193) 验证自动提交、业务异常回滚、真实同键写冲突、提交或回滚异常及重开结果。继续验证[手动提交冲突返回 False](../sdk/test_sdk.py#L208)，区分手动和自动两种结束方式。
 
-以下四项分别计数，作为一次接口变更同步落地。删除 C++ 枚举时一并处理所有依赖，避免中间版本构建失败或把原来的级别静默降为可重复读。
+### ⑤ 回归与升级说明
 
-- [x] **3.1** [TranManager::new_tranc()](../src/lsm/transation.cpp#L1220) 在分配 ID 前仅接受原有三个受支持的级别。旧数值 3 和其他无效参数抛出 `std::invalid_argument`。[LSM::begin_tran()](../src/lsm/engine.cpp#L1503) 复用该检查。
-- [x] **3.2** [TranContext::commit()](../src/lsm/transation.cpp#L340) 删除专用读集校验，保留[共用写冲突检查](../src/lsm/transation.cpp#L419)和 [get() 的单键读缓存](../src/lsm/transation.cpp#L309)。
-- [x] **3.3** [isolation_level_to_string()](../src/lsm/transation.cpp#L23) 和 [IsolationLevel](../include/lsm/transaction.h#L21) 已删除实验项，原有三个级别的名称与编号保持不变。事务与引擎的旧注释已清理。
-- [x] **3.4** [bind_IsolationLevel()](../sdk/kopidb_pybind.cpp#L66) 和 [Python 类型声明](../sdk/kopidb/kopidb/core/__init__.pyi#L5) 同步删除实验入口，验证三个级别、既有拼写别名和 `get_isolation_level()`。
+- [ ] **5.1** 将 [xmake.lua](../xmake.lua#L3) 和 [pyproject.toml](../sdk/kopidb/pyproject.toml#L7) 的版本统一为 `0.2.0`。
+- [ ] **5.2** 在独立临时目录重建并运行 12 个 C++ 模块的常规回归和 CPython 3.13 扩展测试。沿用[大规模与基准用例排除清单](../test_coverage.sh#L59-L64)，单列禁用与未执行用例。记录本轮真实结果。
+- [ ] **5.3** 同步[中文首页](../README.md)、[英文首页](../README.en.md)和[使用手册](../docs/usage.md#concurrency-and-transactions)。说明枚举迁移、C++ 重编译、成员访问、Python 手动与自动用法，移除面向用户的测试开关教程。核对示例及本地链接。
+- [ ] **5.4** 更新[打包文档](../docs/packaging.md)的一次发布、两份包、四个附件流程。核对 [C++ 包内说明](../packaging/cpp/README.md) 和双语首页下载入口，发布前保留可用下载路径，文件名与最低系统版本以实际构建为准。
 
-基线中有 38 个 C++ 测试函数引用实验枚举（LSM 29 个，WAL 9 个）。3.1 已调整经 `new_tranc()` 创建事务的 19 个共用用例，将 [WAL 读集用例](../test/test_wal.cpp#L2061) 改为核对可重复读只写 B 时，A 的更新不阻止提交，日志按提交顺序保留两笔记录。3.2 已迁移 5 个提交用例，覆盖[写入冲突](../test/test_lsm.cpp#L4145)、[首次读取结果不变](../test/test_lsm.cpp#L4190)和[刷盘后回滚](../test/test_lsm.cpp#L6094)。3.3 已迁移其余 13 个 C++ 用例。3.4 同步[Python 枚举用例](../sdk/test_sdk.py#L244)。
+### ⑥ 构建与独立安装
 
-### ④ 文档与回归
+两个脚本都读取当前工作树。[Python 构建脚本](../sdk/build_python_sdk.sh#L29) 会另外构建引擎。记录同一份源码输入，核对待发布提交与构建内容一致。若输入变化，重新构建并验收受影响的包。
 
-- [x] **4.1** 更新[中文首页](../README.md)、[英文首页](../README.en.md)、[使用手册](../docs/usage.md#concurrency-and-transactions)、[架构概览](../docs/lsm-overview.md)和 [C++ 包说明](../packaging/cpp/README.md)。说明普通写与事务句柄的边界，标明移除实验枚举对旧调用方的影响，并区分源码和已发布 SDK。
-- [x] **4.2** 独立临时目录运行受影响的 C++ 事务、WAL、存储层回归和基于新构建扩展的 Python 测试。核对三种级别的可见性、版本选择、回滚、跨线程拒绝、普通与批量操作的独立性和重开结果。记录实际运行范围和未验证项。
+- [ ] **6.1** 运行 [scripts/package_cpp.sh](../scripts/package_cpp.sh)，产出 `kopidb-0.2.0-macos-arm64.tar.gz`，核对头文件、库、架构、依赖许可、接入配置及 `BUILD-INFO.txt`。
+- [ ] **6.2** 解压后在仓库外创建 Xmake 和 CMake 项目。按[验收清单](../docs/packaging.md#L125-L129)验证 CRUD、三种隔离级别、提交、回滚、批量、遍历及普通和 WiscKey 模式重开。用户程序只需引入一个 KopiDB 头文件 `<lsm/engine.h>`。
+- [ ] **6.3** 运行 [sdk/build_python_sdk.sh](../sdk/build_python_sdk.sh)，生成 `kopidb-0.2.0-cp313-cp313-macosx_*_arm64.whl`。通过 [check_wheel.py](../packaging/python/check_wheel.py) 核对系统标签、动态库、类型声明和许可。
+- [ ] **6.4** 在仓库外的新 CPython 3.13 虚拟环境离线安装受测 wheel，清除开发路径影响，确认加载包内引擎，运行 SDK 测试、首页示例和跨进程重开。核对两端下载示例与真实产物。
+
+### ⑦ 联合发布
+
+- [ ] **7.1** 为验收通过的 `.tar.gz` 和 `.whl` 分别生成并复核同名 `.sha256`。记录文件名、校验值和构建对应的提交。
+- [ ] **7.2** 准备标签 `v0.2.0`、中英文标题与发布说明、附件清单和操作指引。按两个旧版本分别核对变化，列明接口迁移、实验级别移除、线程约定与[已回滚版本清理](AUDIT.md#a16)。
+- [ ] **7.3** 用户完成 GitHub 发布后，复核标签和双语下载入口，从发布页重新下载四个附件，校验两个包并运行示例。记录发布证据与实际复核范围，再更新 [STATE](STATE.md#next-work)。
 
 <!-- /plan-progress -->
 
-## 验证记录
+## 执行记录
 
-2026-12-16 步骤 3.3 已验收。比对 `e159429` 和 `71381f7`，仅删除 `TranContext::put()` 中的断句及 `get()` 中已经失效的提交校验说明。`git diff --check` 通过。`src/` 与 `include/` 中无旧枚举及两处残句，Python 测试保留检查旧名称未导出的断言。
-
-2026-12-15 步骤 4.2 已验收。在独立临时目录用 Apple Clang（C++20、`-O1`、`LSM_DEBUG`）从工作区 24 个源文件重建引擎，12 个 C++ 测试程序分别在独立目录中执行，使用仓库的 `config.toml`。按 [test_coverage.sh 默认排除清单](../test_coverage.sh#L59-L64) 选择常规用例，按 GoogleTest JSON 统计实际执行结果。
-
-| 模块 | 通过 / 执行 | 模块 | 通过 / 执行 |
-| --- | --- | --- | --- |
-| LSM | 191 / 191 | WAL | 148 / 148 |
-| Compact | 10 / 10 | WiscKey | 67 / 67 |
-| MemTable | 53 / 53 | SkipList | 31 / 31 |
-| SST | 30 / 30 | Block | 37 / 37 |
-| Block Cache | 7 / 7 | BlockMeta | 6 / 6 |
-| Config | 3 / 3 | Utils | 15 / 15 |
-
-- C++ 共通过 598/598，未执行 `LSMTest.BigPersistence`、`LSMTest.BigPersistence2`、`CompactTest.TombstoneDefaultConfig` 和 `WiscKeyCompactionBenchmarkDeathTest.MeasuresReferenceCompactionCost`。另有 5 项显式禁用的 Compact 基准及准备任务未执行。
-- 重新构建 CPython 3.13 扩展，`sdk/test_sdk.py` 通过 18/18。新增[同线程多事务和独立写入后的重开](../sdk/test_sdk.py#L267)、[其他线程误用事务句柄后由创建线程继续提交](../sdk/test_sdk.py#L287)两个用例。测试结束后已清理本轮临时构建和数据目录。
-- 当天复查时发现两行旧注释，已在 12 月 16 日复核删除。
-
-2026-12-15 步骤 4.1 已验收。已更新双语首页、使用手册、LSM 概览及包内说明。对照当前源码重建的库和 Python 扩展，五份文档中的 4 段 C++ 和 4 段 Python 示例均执行成功。双事务与直接写入示例输出 `Alice Singapore dark`。核对 81 个本地链接及锚点，未检查外部链接或打包时生成的 `BUILD-INFO.txt`。
-
-2026-12-15 步骤 3.3、3.4 联合检查。`aeeaef4` 实际源码重新构建后，定向 LSM 71/71、WAL 24/24、Python 16/16 通过。Python 枚举、编号、两个别名与类型声明一致。C++ 功能通过，旧级别注释和 `get()` 中的提交读集说明随后清理。
-
-2026-12-15 步骤 3.2 已验收。用 `41ed3a1` 在独立临时目录重建，LSM 62/62、WAL 24/24、Python 16/16 通过。保留写集合冲突检查、冲突时整笔取消、可重复读首次结果缓存和回滚过滤。
-
-2026-12-15 步骤 3.1 已验收。使用 `f9ccdc4` 的源码在独立临时目录重建引擎和 CPython 3.13 扩展，LSM 39/39、WAL 24/24、Python 16/16 通过。[C++ 用例](../test/test_lsm.cpp#L2818)验证拒绝 3、-1、4，不消耗 ID，不遗留活跃事务。[Python 用例](../sdk/test_sdk.py#L263)验证拒绝旧编号 3。
-
-2026-12-15 步骤 2.2 已验收。使用 `da7fe99` 源码在独立临时目录重建并运行阶段②的 C++ 定向测试 39/39、CPython 3.13 测试 16/16。验证结束登记成功后仅移除对应事务，保留读已提交过滤、清库保护和线程归属检查，代码中不再引用线程槽。[A21](AUDIT.md#a21) 已解决。
-
-2026-12-14 步骤 2.1 已验收。使用 `edabcf6` 源码重新构建，38/38 项 C++ 定向测试通过，覆盖同线程多事务、跨库、独立写、线程归属和事务创建。同步重建 CPython 3.13 扩展，Python 测试通过 16/16，含原样运行的 `test_transaction_write_conflict`。[A24](AUDIT.md#a24) 已解决。
-
-2026-12-14 步骤 1.5 已验收，阶段①完成。`fdde5f3` 中已无 `require_direct_write_allowed` 的声明、定义或调用。在独立临时目录重新构建后，阶段①原有定向用例通过 38/38，覆盖 25 项普通写入与删除、6 项创建线程检查，以及活跃事务保护、句柄和事务创建。
-
-2026-12-14 步骤 1.4 已验收。使用 `9df6cfe` 的实际源码在独立临时目录重新构建，运行 `LSMTest.DirectPut*:LSMTest.DirectRemove*` 通过 25/25，覆盖[批量删除独立提交](../test/test_lsm.cpp#L1589)、[回滚后重开](../test/test_lsm.cpp#L1624)、空批次、参数校验和 WAL 顺序。全仓库代码检索确认 `require_direct_write_allowed` 只剩声明和定义。
-
-2026-12-14 步骤 1.3 已验收。使用 `9f2e224` 的源码和当时测试，在独立临时目录重新构建并运行 `LSMTest.DirectPut*:LSMTest.DirectRemove*`，24/24 通过。覆盖[单键删除与回滚](../test/test_lsm.cpp#L1539)、独立删除日志、正常重开和[墓碑写冲突](../test/test_lsm.cpp#L1575)。
-
-2026-12-14 步骤 1.2 已验收。使用 `c1972e7` 的实际源码在独立临时目录重新构建，`LSMTest.DirectPut*` 通过 13/13。覆盖[独立批次的 ID 和 WAL 顺序](../test/test_lsm.cpp#L1381)、[事务回滚及重开](../test/test_lsm.cpp#L1424)、空批次及整批参数校验。
-
-2026-12-14 步骤 1.1 已验收。使用 `d8de912` 的实际代码和当时测试，在独立临时目录重新构建并运行 `LSMTest.DirectPut*`，12/12 通过。覆盖[独立写与回滚](../test/test_lsm.cpp#L1255)、[同键写冲突](../test/test_lsm.cpp#L1287)和[读未提交的版本选择](../test/test_lsm.cpp#L1307)。
-
-2026-12-14 修改前基线（`c934bf1`）。在独立临时目录用 Apple Clang 从当前 24 个 C++ 源文件重建引擎、两个测试程序和 CPython 3.13 扩展。两轮定向测试中，LSM 44 + 46 项有 4 项重复，WAL 39 + 26 项无重复，合计 151 个不同用例全部通过。Python 通过 15/16，失败与对照见 [A24](AUDIT.md#a24)。未运行全库回归，以上不计入实施进度。
-
-复核了 [事务状态保存](../src/lsm/transation.cpp#L833)、[WAL 分组](../src/wal/wal.cpp#L244)、[刷盘](../src/memtable/memtable.cpp#L410)和[点查](../src/lsm/engine.cpp#L124)。这些路径使用事务 ID 和状态，不依赖线程槽或隔离级别枚举的磁盘编码。本轮复用现有版本选择、恢复和文件格式。
+2026-12-16 从步骤 1.1 开始。已核对枚举定义、事务调用点及 Python 绑定，原编号由声明顺序隐式确定。当前等待核对修改后的枚举，尚未运行本轮测试。位置以编排时的 `cb87c24` 为准，执行时按最新代码重新定位。

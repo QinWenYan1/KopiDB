@@ -16,7 +16,9 @@
 
 ## 当前进度
 
-2026-12-16 **简化事务接口已完成，13/13 项全部验收。** 同一线程可在同库或跨库开启多笔事务，每笔事务由创建线程操作并显式结束。独立调用 `db.put()`、`put_batch()`、`remove()`、`remove_batch()` 的结果不会随显式事务回滚。已解决 [A21](AUDIT.md#a21) 和 [A24](AUDIT.md#a24)。
+2026-12-16 **C++ 与 Python SDK v0.2.0 已启动，正在统一隔离级别命名。** 四项接口调整、回归、独立安装和联合发布均已列入 [PLAN](PLAN.md)。下方回归数据属于上一轮。
+
+**简化事务接口已完成，13/13 项全部验收。** 同一线程可在同库或跨库开启多笔事务，每笔事务由创建线程操作并显式结束。独立调用 `db.put()`、`put_batch()`、`remove()`、`remove_batch()` 的结果不会随显式事务回滚。已解决 [A21](AUDIT.md#a21) 和 [A24](AUDIT.md#a24)。[上一轮计划和验收记录](https://github.com/QinWenYan1/KopiDB/blob/87d24a38dea67be82ec43e380d1164fe7a100c13/agent/PLAN.md)
 
 当前源码的 C++ 和 Python 均提供读未提交、读已提交和可重复读。实验性的 `SERIALIZABLE` 枚举及读集校验已移除，旧编号 3 会在分配事务 ID 前被拒绝。双语首页、使用手册、LSM 概览和 C++ 包内说明已同步，已发布的 SDK 未更改。
 
@@ -28,7 +30,7 @@
 
 **已确认先发布新版 SDK，再开展无锁 SkipList 开发。** C++ 和 Python SDK 统一为 `v0.2.0`，共用一次 GitHub Release。两个预编译包均面向 macOS arm64，Python wheel 面向 CPython 3.13。事务接口简化已验收，尚未随新版 SDK 交付。
 
-2026-12-16 已确认以下四项 SDK 接口设计，尚未实施。
+2026-12-16 已确认以下四项 SDK 接口设计，实施与验收进度见 [PLAN](PLAN.md)。
 
 1. C++ 与 Python 只保留 `READ_UNCOMMITTED`、`READ_COMMITTED`、`REPEATABLE_READ`，沿用编号 0、1、2。彻底移除旧拼写，不提供兼容别名。发布时说明旧调用方需要改名。
 2. C++ 只公开无参 `commit()`，与 Python 一致。恢复测试通过测试辅助类调用私有的 `commit_impl(bool test_fail)`。保留现有行为，只有暂存型事务在测试开关开启时跳过数据应用和完成标记，读未提交仍正常结束。
@@ -37,8 +39,8 @@
 
 | 事项 | 当前状态 | 下一步 |
 | --- | --- | --- |
-| 新版 C++ SDK | 待发布，现有版本配置见 [xmake.lua](../xmake.lua#L3) | 核对公开接口、旧调用方的迁移影响和预编译包交付范围。 |
-| 新版 Python SDK | 待发布，现有版本配置见 [pyproject.toml](../sdk/kopidb/pyproject.toml#L7) | 核对 Python 接口、类型声明及 wheel 交付范围。 |
+| 新版 C++ SDK | 已纳入本轮计划，现有版本配置见 [xmake.lua](../xmake.lua#L3) | 统一隔离级别命名、简化提交入口、封装事务状态，再打包验证。 |
+| 新版 Python SDK | 已纳入本轮计划，现有版本配置见 [pyproject.toml](../sdk/kopidb/pyproject.toml#L7) | 同步枚举与类型声明、支持 `with`，构建 wheel 并独立安装验证。 |
 | 无锁 SkipList | 待讨论，尚未选入新计划 | 保留用户的并发优化方向。MemTable 并发优化和多线程基准留待讨论，不自动立项。 |
 
 版本配置尚未更新，实际发布由用户执行。
