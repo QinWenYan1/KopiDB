@@ -653,6 +653,15 @@ enum IsolationLevel TranContext::get_isolation_level() {
   return isolation_level_;
 }
 
+uint64_t TranContext::get_tranc_id() const {
+  // 查询事务 ID 同样遵守线程归属约定，
+  // 只有创建该事务的线程可以访问当前事务上下文。
+  require_owner_thread(__func__);
+
+  // 按值返回 ID，调用者无法通过返回值修改事务内部状态。
+  return tranc_id_;
+}
+
 // *********************** TranManager ***********************
 TranManager::TranManager(std::string data_dir)
     : data_dir_(std::move(data_dir)) {

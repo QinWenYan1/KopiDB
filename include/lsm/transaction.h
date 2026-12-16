@@ -74,6 +74,9 @@ public:
   bool abort();
   enum IsolationLevel get_isolation_level();
 
+  // 获取当前事务创建时由事务管理器分配的唯一 ID。
+  uint64_t get_tranc_id() const;
+
 public:
   std::shared_ptr<LSMEngine> engine_;
   std::weak_ptr<TranManager> tranManager_;
