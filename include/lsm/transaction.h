@@ -19,9 +19,9 @@
 namespace kopidb {
 
 enum class IsolationLevel {
-  READ_UNOP_COMMITTED,
-  READ_OP_COMMITTED,
-  REPEATABLE_READ
+  READ_UNCOMMITTED = 0, // 读未提交
+  READ_COMMITTED = 1,   // 读已提交
+  REPEATABLE_READ = 2   // 可重复读
 };
 
 enum class TransactionState { OP_COMMITTED, ABORTED };
