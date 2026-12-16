@@ -26,7 +26,7 @@
 
 按函数记录修改。1.1～1.9 属于同一次改名，逐处核对后统一编译，避免在旧调用点仍引用旧枚举时反复构建。只替换隔离级别，保留 `TransactionState::OP_COMMITTED`。
 
-- [ ] **1.1** [IsolationLevel](../include/lsm/transaction.h#L21) 只定义 `READ_UNCOMMITTED = 0`、`READ_COMMITTED = 1`、`REPEATABLE_READ = 2`，不保留旧别名。
+- [x] **1.1** [IsolationLevel](../include/lsm/transaction.h#L21) 只定义 `READ_UNCOMMITTED = 0`、`READ_COMMITTED = 1`、`REPEATABLE_READ = 2`，不保留旧别名。
 - [ ] **1.2** [isolation_level_to_string()](../src/lsm/transation.cpp#L23) 同步分支与日志中的名称。
 - [ ] **1.3** [TranContext::put()](../src/lsm/transation.cpp#L150) 更新读未提交判断，保留立即写入路径。
 - [ ] **1.4** [TranContext::remove()](../src/lsm/transation.cpp#L219) 更新判断和删除日志，保留墓碑处理。
@@ -84,4 +84,4 @@
 
 ## 执行记录
 
-2026-12-16 从步骤 1.1 开始。已核对枚举定义、事务调用点及 Python 绑定，原编号由声明顺序隐式确定。当前等待核对修改后的枚举，尚未运行本轮测试。位置以编排时的 `cb87c24` 为准，执行时按最新代码重新定位。
+2026-12-16 步骤 1.1 已验收。直接引入 `lsm/transaction.h`，用 `c++ -std=c++20 -Iinclude -x c++ -fsyntax-only -` 验证三个枚举值为 0、1、2，两个旧名均不可用。`TransactionState` 未变。完整构建和两端测试待阶段①调用点迁移后执行。

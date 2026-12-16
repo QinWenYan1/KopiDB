@@ -20,11 +20,12 @@
 
 namespace kopidb {
 
+// 将隔离级别转换为对应的字符串，供日志输出使用
 inline std::string isolation_level_to_string(const IsolationLevel &level) {
   switch (level) {
-  case IsolationLevel::READ_UNOP_COMMITTED:
+  case IsolationLevel::READ_UNCOMMITTED:
     return "READ_UNOP_COMMITTED";
-  case IsolationLevel::READ_OP_COMMITTED:
+  case IsolationLevel::READ_COMMITTED:
     return "READ_OP_COMMITTED";
   case IsolationLevel::REPEATABLE_READ:
     return "REPEATABLE_READ";
