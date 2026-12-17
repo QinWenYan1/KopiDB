@@ -229,9 +229,8 @@ void TranContext::remove(const std::string &key) {
     // 不需要备份旧值：取消事务后，由查询过滤排除这个墓碑版本
     engine_->remove(key, tranc_id_);
 
-   spdlog::trace(
-    "TranContext--{}: remove({}) applied to memtable",
-    isolation_level_to_string(isolation_level), key);
+    spdlog::trace("TranContext--{}: remove({}) applied to memtable",
+                  isolation_level_to_string(isolation_level), key);
 
     return;
   }
@@ -336,9 +335,7 @@ std::optional<std::string> TranContext::get(const std::string &key) {
 // Lab 5.2 commit 实现
 // 对外只提供正常提交入口。
 // 用户无法通过参数跳过数据应用或事务完成标记。
-bool TranContext::commit() {
-  return commit_impl(false);
-}
+bool TranContext::commit() { return commit_impl(false); }
 
 // commit_impl() 提交流程：
 // 检查冲突 → 写出 COMMIT → 应用数据 → 登记完成 → 按容量冻结、刷盘
@@ -575,7 +572,7 @@ bool TranContext::abort() {
   // 在追加 ROLLBACK 前检查，避免追加操作掩盖原有的计数错误
   if (wal_written_count_ > operations.size())
     throw std::logic_error("TranContext::abort: invalid WAL record count");
-  
+
   // 读未提交事务在 put/remove 时就会尝试写入 WAL。
   // 回滚时需要考虑这些操作可能已经写入日志，
   // 从而决定是否需要追加 ROLLBACK 记录。
@@ -1246,7 +1243,7 @@ TranManager::new_tranc(const IsolationLevel &isolation_level) {
   spdlog::debug("TranManager--new_tranc(): Creating new transaction with "
                 "isolation level={}",
                 static_cast<int>(isolation_level));
-  
+
   // 当前数据库只支持读未提交、读已提交和可重复读。
   // 用户仍可能通过强制类型转换传入旧版本的隔离级别编号
   // 或其他非法数值，因此需要在创建事务前明确检查。
