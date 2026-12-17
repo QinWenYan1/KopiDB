@@ -29,14 +29,17 @@ KopiDB 是一个用于学习与实验的 **C++20 嵌入式 LSM-tree KV 数据库
 
 ## 🐍 Python 快速开始
 
-Python SDK v0.1.0 适用于 **Apple Silicon、macOS 18.0 或更高版本、标准 CPython 3.13（arm64）**。从 [GitHub Releases](https://github.com/QinWenYan1/KopiDB/releases) 下载下方命令中的 wheel，在下载目录运行：
+使用 **Apple Silicon 和标准 arm64 CPython 3.13**。要体验 v0.2.0 的 `with` 事务，请准备 Xmake 和 C++20 编译器，在仓库根目录构建并安装。
+
+> [v0.1.0 的 wheel](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.1.0) 与随附的 SHA-256 校验值不一致，请勿安装该附件。
 
 ```bash
+./sdk/build_python_sdk.sh
 python3.13 -m venv .venv
-.venv/bin/python -m pip install ./kopidb-0.1.0-cp313-cp313-macosx_18_0_arm64.whl
+.venv/bin/python -m pip install ./dist/kopidb-0.2.0-cp313-cp313-macosx_*_arm64.whl
 ```
 
-用同一个虚拟环境运行以下 Python 示例。完整用法见[文本与二进制、批量和事务](docs/usage.md#python-sdk)。
+用 `.venv/bin/python` 运行下面的代码。更多示例见[文本、字节与批量操作](docs/usage.md#python-sdk)和[事务管理](docs/usage.md#python-transactions)。
 
 ```python
 import kopidb
@@ -45,6 +48,11 @@ db = kopidb.LSM("my-data")
 db.put("name", "Alice")
 print(db.get("name"))  # Alice
 db.remove("name")
+
+# 正常退出时提交，异常离开时尝试回滚。
+with db.begin_tran(kopidb.IsolationLevel.READ_COMMITTED) as tx:
+    tx.put("user:1", "Alice")
+    tx.put("user:2", "Bob")
 ```
 
 <a id="build-and-test"></a>
@@ -54,7 +62,7 @@ db.remove("name")
 
 预编译 C++ SDK 面向 **macOS arm64**。准备支持 C++20 的编译器，以及 Xmake 或 CMake；包内 `BUILD-INFO.txt` 记录该产物的构建环境和最低系统版本。
 
-**1. 下载 SDK。** 在 [C++ SDK v0.0.1](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.0.1) 下载 `kopidb-<版本>-macos-arm64.tar.gz`，解压后将目录命名为 `kopidb`，放入自己项目的 `third_party/`：
+**1. 获取 SDK。** 下载并[校验](docs/packaging.md#verify-download) [C++ SDK v0.0.1](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.0.1) 的 `kopidb-0.0.1-macos-arm64.tar.gz`，或[从源码构建 v0.2.0](docs/usage.md#advanced-testing)。解压后将目录命名为 `kopidb`，放入自己项目的 `third_party/`。
 
 ```text
 你的项目/
@@ -85,9 +93,9 @@ xmake
 xmake run my_app
 ```
 
-数据库已经编译在 SDK 中；程序只需包含一个 KopiDB 入口头文件：`<lsm/engine.h>`。运行时保留 SDK 共享库，移动 SDK 后重新配置并构建程序。
+程序只需引入 `<lsm/engine.h>`。运行时保留 SDK 共享库，移动 SDK 后重新配置并构建程序。
 
-使用 CMake 请看[对应接入步骤](docs/usage.md#cmake)；从源码构建和打包请看[打包说明](docs/packaging.md)。
+使用 CMake 请看[接入步骤](docs/usage.md#cmake)。从源码构建和打包请看[打包说明](docs/packaging.md)。
 
 <a id="cpp-example"></a>
 
@@ -112,7 +120,7 @@ int main() {
   auto tx = db.begin_tran(kopidb::IsolationLevel::REPEATABLE_READ);
   tx->put("user:1", "Alice");
   tx->put("user:2", "Bob");
-  tx->commit();  // 示例省略结果处理；实际使用需检查提交结果。
+  tx->commit();  // 示例省略结果处理，实际使用需检查提交结果。
 }
 ```
 
@@ -123,12 +131,12 @@ int main() {
 
 ### 🧵 事务与线程
 
-多个线程可以共享同一个 DB。同一线程可以同时开启多笔事务，每笔事务只能由创建它的线程读写并调用 `commit()` 或 `abort()` 结束。
+多个线程可以共享同一个 DB，同一线程可以开启多笔事务。每笔事务由创建它的线程读写和结束。C++ 需调用 `commit()` 或 `abort()`，Python 也可以用 `with` 自动管理。
 
 - **操作归属**　用 `tx->put()` 写入当前事务。直接调用 `db.put()` 会独立写入，`tx->abort()` 不会撤销它。
 - **读取与删除**　普通查询可能看到读未提交事务的修改。写入时 key 和 value 都不能为空，删除请用 `remove()`。同一个迭代器应串行使用。
 
-当前源码支持读未提交、读已提交和可重复读，已移除实验性的 `SERIALIZABLE`。从已发布的 SDK 升级时请查看[事务用法与版本差异](docs/usage.md#concurrency-and-transactions)。回滚、批量操作和遍历见[完整示例](docs/usage.md#cpp-example)。
+v0.2.0 支持读未提交、读已提交和可重复读，已移除实验性的 `SERIALIZABLE`。升级时请核对[枚举改名、C++ 重新编译和事务接口变化](docs/usage.md#upgrade-v020)。回滚、批量操作和遍历见[完整示例](docs/usage.md#cpp-example)。
 
 <a id="tools-and-docs"></a>
 

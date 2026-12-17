@@ -29,14 +29,17 @@ KopiDB is an **embedded LSM-tree key-value database in C++20**, built for learni
 
 ## 🐍 Python Quick Start
 
-The v0.1.0 Python SDK supports **Apple Silicon, macOS 18.0 or later, and standard arm64 CPython 3.13**. Download the wheel named below from [GitHub Releases](https://github.com/QinWenYan1/KopiDB/releases) and run these commands in the download directory.
+Use **Apple Silicon and standard arm64 CPython 3.13**. To try `with` transactions in v0.2.0, install Xmake and a C++20 compiler, then build and install the wheel from the repository root.
+
+> The [v0.1.0 wheel](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.1.0) fails verification against its published SHA-256 checksum. Do not install that attachment.
 
 ```bash
+./sdk/build_python_sdk.sh
 python3.13 -m venv .venv
-.venv/bin/python -m pip install ./kopidb-0.1.0-cp313-cp313-macosx_18_0_arm64.whl
+.venv/bin/python -m pip install ./dist/kopidb-0.2.0-cp313-cp313-macosx_*_arm64.whl
 ```
 
-Run this example with the Python interpreter from the same virtual environment. The [usage guide](docs/usage.md#python-sdk) covers text, bytes, batches, and transactions (in Chinese).
+Run the example with `.venv/bin/python`. The Chinese guide covers [text, bytes, and batches](docs/usage.md#python-sdk) and [transaction management](docs/usage.md#python-transactions).
 
 ```python
 import kopidb
@@ -45,6 +48,11 @@ db = kopidb.LSM("my-data")
 db.put("name", "Alice")
 print(db.get("name"))  # Alice
 db.remove("name")
+
+# A normal exit commits. An exception leaving the block triggers a rollback attempt.
+with db.begin_tran(kopidb.IsolationLevel.READ_COMMITTED) as tx:
+    tx.put("user:1", "Alice")
+    tx.put("user:2", "Bob")
 ```
 
 <a id="build-and-test"></a>
@@ -54,7 +62,7 @@ db.remove("name")
 
 The prebuilt C++ SDK targets **macOS arm64**. Use a C++20-capable compiler and either Xmake or CMake. The package's `BUILD-INFO.txt` records its build environment and minimum OS version.
 
-**1. Download the SDK.** Get `kopidb-<version>-macos-arm64.tar.gz` from [C++ SDK v0.0.1](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.0.1). Rename the extracted directory to `kopidb` and place it in your project's `third_party/` directory:
+**1. Get the SDK.** Download and [verify](docs/packaging.md#verify-download) `kopidb-0.0.1-macos-arm64.tar.gz` from [C++ SDK v0.0.1](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.0.1) or [build v0.2.0 from source](docs/usage.md#advanced-testing). Rename the extracted directory to `kopidb` and place it in your project's `third_party/` directory.
 
 ```text
 your-project/
@@ -85,9 +93,9 @@ xmake
 xmake run my_app
 ```
 
-The database is already compiled in the SDK. Your program needs one KopiDB entry header: `<lsm/engine.h>`. Keep the shared library available at runtime; reconfigure and rebuild your application after moving the SDK.
+Your program only needs to include `<lsm/engine.h>`. Keep the shared library available at runtime. Reconfigure and rebuild your application after moving the SDK.
 
-For CMake, see the [integration instructions](docs/usage.md#cmake); for building and packaging from source, see the [packaging guide](docs/packaging.md). These detailed guides are currently in Chinese.
+See the [CMake instructions](docs/usage.md#cmake) and the [packaging guide](docs/packaging.md) for details in Chinese.
 
 <a id="cpp-example"></a>
 
@@ -112,7 +120,7 @@ int main() {
   auto tx = db.begin_tran(kopidb::IsolationLevel::REPEATABLE_READ);
   tx->put("user:1", "Alice");
   tx->put("user:2", "Bob");
-  tx->commit();  // Result handling omitted here; check it in application code.
+  tx->commit();  // Check the return value in application code.
 }
 ```
 
@@ -123,12 +131,12 @@ Data is stored in `my-data/` under the application's working directory. No confi
 
 ### 🧵 Transactions and threads
 
-Multiple threads can share a DB instance. One thread can have several active transactions. Only the thread that created a transaction may use it and end it with `commit()` or `abort()`.
+Multiple threads can share a DB instance. One thread can have several active transactions. Use and finish each transaction on its creating thread. C++ callers must call `commit()` or `abort()`. Python callers can also use `with`.
 
 - **Transaction scope** — Use `tx->put()` to write within a transaction. A direct `db.put()` commits independently and survives `tx->abort()`.
 - **Reads and deletes** — Ordinary reads may see pending changes from read-uncommitted transactions. Writes require nonempty keys and values. Use `remove()` for deletion. Use each iterator serially.
 
-The current source supports read uncommitted, read committed, and repeatable read. It removes the experimental `SERIALIZABLE` option. When upgrading from a released SDK, review [transaction usage and version differences](docs/usage.md#concurrency-and-transactions). The [complete example](docs/usage.md#cpp-example) covers rollback, batches, and iteration.
+v0.2.0 uses `READ_UNCOMMITTED`, `READ_COMMITTED`, and `REPEATABLE_READ` in both SDKs. The experimental `SERIALIZABLE` option has been removed. Rebuild C++ applications with matching headers and libraries. See the [migration guide](docs/usage.md#upgrade-v020) and the [complete example](docs/usage.md#cpp-example).
 
 <a id="tools-and-docs"></a>
 

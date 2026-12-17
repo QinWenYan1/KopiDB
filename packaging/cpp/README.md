@@ -1,8 +1,8 @@
 # KopiDB C++ SDK
 
-This package contains a prebuilt database library for **macOS arm64**. You compile your own C++ application; KopiDB itself does not need to be rebuilt.
+This package contains a prebuilt database library for **macOS arm64**. Compile your C++ application using the headers and shared library from the same package.
 
-本包提供 **macOS arm64** 的预编译数据库。使用者只编译自己的 C++ 程序，不需要重新编译 KopiDB。
+本包提供 **macOS arm64** 的预编译数据库。请使用同一个包中的头文件和共享库编译自己的 C++ 程序。
 
 ## 📦 Requirements and contents / 使用要求与文件
 
@@ -98,6 +98,10 @@ cmake --build build
 
 ## 🧵 Transactions / 事务
 
-This SDK supports read uncommitted, read committed, and repeatable read. One thread may open multiple transactions. Use and finish each transaction on its creating thread. Direct writes through `db` survive a transaction rollback. See the [English overview](https://github.com/QinWenYan1/KopiDB/blob/main/README.en.md#concurrency-and-transactions).
+Choose `READ_UNCOMMITTED`, `READ_COMMITTED`, or `REPEATABLE_READ` from `kopidb::IsolationLevel`. One thread may open multiple transactions. Use and finish each transaction on its creating thread. Call `tx->commit()` or `tx->abort()`. Direct writes through `db` survive a transaction rollback.
 
-本 SDK 支持读未提交、读已提交和可重复读。同一线程可以开启多笔事务，每笔事务都要由创建线程操作并结束。直接通过 `db` 写入的数据不会随事务回滚。详见[中文使用手册](https://github.com/QinWenYan1/KopiDB/blob/main/docs/usage.md#concurrency-and-transactions)。
+从 `kopidb::IsolationLevel` 选择读未提交、读已提交或可重复读。同一线程可以开启多笔事务，每笔事务都要由创建线程操作，并调用 `tx->commit()` 或 `tx->abort()` 结束。直接通过 `db` 写入的数据不会随事务回滚。
+
+**Upgrading to v0.2.0**　Recompile and relink your application. Use `tx->get_tranc_id()` and `tx->get_isolation_level()` to read transaction information. See the [English overview](https://github.com/QinWenYan1/KopiDB/blob/main/README.en.md#concurrency-and-transactions).
+
+**升级到 v0.2.0**　请重新编译并链接应用。通过 `tx->get_tranc_id()` 和 `tx->get_isolation_level()` 查询事务信息。详见[升级对照表](https://github.com/QinWenYan1/KopiDB/blob/main/docs/usage.md#upgrade-v020)。

@@ -1,27 +1,45 @@
 # KopiDB SDK 打包与维护
 
-KopiDB 的 C++ SDK 将头文件、已编译的共享库和接入配置一起分发。维护者负责构建引擎；使用者下载后，只需编译自己的程序并链接 SDK。当前打包入口支持 **macOS arm64 / Release**。
+从 v0.2.0 起，C++ SDK 和 Python wheel 共用一个版本号、同一份源码和一次 GitHub Release。两个包均面向 **macOS arm64**，Python wheel 需要标准 **CPython 3.13**。应用接入见[使用手册](usage.md)，下载后可直接跳到[校验步骤](#verify-download)。
 
+## 📦 构建两个发布包
+
+以 v0.2.0 为例。先确认 [xmake.lua](../xmake.lua#L3) 的 `set_version` 与 [pyproject.toml](../sdk/kopidb/pyproject.toml#L7) 的 `project.version` 都为 `0.2.0`。在仓库根目录执行以下命令，使用单独的输出目录避免混入旧包。
+
+```bash
+./scripts/package_cpp.sh dist/v0.2.0
+./sdk/build_python_sdk.sh dist/v0.2.0
+```
+
+| 需要的附件 | 生成方式 | 检查重点 |
+| --- | --- | --- |
+| `kopidb-0.2.0-macos-arm64.tar.gz` | C++ 打包脚本 | 头文件、共享库、Xmake 和 CMake 接入配置、许可、`BUILD-INFO.txt` |
+| `kopidb-0.2.0-cp313-cp313-macosx_*_arm64.whl` | Python 打包脚本 | 解释器与平台标签、包内引擎和 Python 扩展、类型声明、许可 |
+
+两个脚本都会读取当前工作树，包括尚未提交的源码。Python 脚本会在临时目录再次构建 C++ 引擎，结束时只保留 wheel。需要两个发布包时，两条命令都要执行。记录对应的提交，在两次构建之间保持输入一致。
+
+表中的 `*` 代表构建时确定的系统版本。发布说明按实际 wheel 文件名和 C++ 包中的 `BUILD-INFO.txt` 填写。完成两端的独立安装验证后，再[生成两个校验文件并发布](#github-release)。
 
 <a id="python-wheel"></a>
 
-## 🐍 Python wheel 的构建与发布
+## 🐍 Python wheel 的构建与验证
 
 在 Apple Silicon Mac 上准备标准 CPython 3.13 及 C++ SDK 所需构建工具，从仓库运行 `./sdk/build_python_sdk.sh`。可用 `PYTHON=/path/to/python3.13` 选择解释器。pip 会在隔离构建环境安装 setuptools 和 pybind11。
 
 1. [构建脚本](../sdk/build_python_sdk.sh) 调用 C++ 打包流程，从临时 SDK 中取出配套头文件、Release 引擎及许可证。
 2. [Python 包配置](../sdk/kopidb/pyproject.toml)给出 SDK 版本和构建依赖。[扩展构建](../sdk/kopidb/setup.py)使用选定解释器的头文件编译绑定。扩展通过 `@loader_path` 加载同目录的引擎。
-3. [产物检查](../packaging/python/check_wheel.py)核对 wheel 标签、两个二进制的架构和最低系统版本、依赖路径及许可证。通过后将 wheel 放入 `dist/`。
-4. 发布前将该 wheel 放到仓库外，在新的虚拟环境中执行[用户安装步骤](../README.md#python-sdk)，清除 `PYTHONPATH` 和 `DYLD_LIBRARY_PATH`。用虚拟环境的 Python 运行 [SDK 测试](../sdk/test_sdk.py)，另起进程验证提交和回滚后的数据，再运行首页示例。
-5. 在 `dist/` 内为**实际验收的文件**生成校验值，附件名用下面的 v0.1.0 产物作例子。
+3. [产物检查](../packaging/python/check_wheel.py)核对 wheel 标签、两个二进制的架构和最低系统版本、依赖路径及许可证。通过后将 wheel 放入指定目录，默认是 `dist/`。
+4. 将该 wheel 和 [SDK 测试](../sdk/test_sdk.py) 复制到仓库外的空目录。进入这个目录，用全新的虚拟环境离线安装。示例假设目录内只有一个受测 wheel。
 
 ```bash
-wheel=kopidb-0.1.0-cp313-cp313-macosx_18_0_arm64.whl
-shasum -a 256 "$wheel" > "$wheel.sha256"
-shasum -a 256 -c "$wheel.sha256"
+unset PYTHONPATH DYLD_LIBRARY_PATH DYLD_FALLBACK_LIBRARY_PATH
+python3.13 -m venv .venv
+.venv/bin/python -m pip install --no-index --no-deps ./kopidb-0.2.0-*.whl
+.venv/bin/python -c 'import kopidb; print(kopidb.__file__)'
+.venv/bin/python test_sdk.py -v
 ```
 
-新建 GitHub Release 时，将 `v0.1.0` 指向包含该 Python SDK 的提交，填写发布说明，上传受测的 `.whl` 和对应的 `.whl.sha256`。Python 使用者从 Release 下载这两个附件；C++ SDK 的压缩包仍在 `v0.0.1`。
+确认包路径位于新虚拟环境中，原生扩展加载随 wheel 分发的引擎。运行[首页示例](../README.md#python-sdk)，并在两个独立进程中验证手动和 `with` 事务的提交、回滚及重开结果。
 
 ## C++ SDK 文件分工
 
@@ -114,6 +132,8 @@ C++ 标准同样属于接入配置：CMake 的 `cxx_std_20` 表示至少需要 C
 
 收集范围来自 `kopidb_shared` 的实际包依赖，不把测试的 gtest 或 Python 绑定的 pybind11 算入 C++ SDK 分发内容。脚本遇到未知依赖、声明的许可证类型变化或新增传递库依赖会停止，维护者需先补齐收集规则。动态依赖检查也会拒绝未打包的额外动态库，避免把依赖开发机绝对路径的产物发布出去。
 
+<a id="cpp-validation"></a>
+
 ## 失败处理与维护验收
 
 源码副本、安装树和中间文件放在本次创建的临时工作目录。待发布归档则先写入最终输出目录中的临时文件，确保最终替换在同一文件系统内完成；`tar` 写入及目录读取成功后，才通过 `mv` 替换同名正式归档。
@@ -129,26 +149,48 @@ C++ 标准同样属于接入配置：CMake 的 `cxx_std_20` 表示至少需要 C
 - [ ] 验证 CRUD、事务提交与回滚、批量操作、有序遍历及跨进程重开；普通模式与启用 WiscKey 的模式分别检查。
 - [ ] 修改失败处理时注入归档写入失败，确认旧包内容未变、临时归档和工作目录已清理。
 
-## GitHub Release 发布
+<a id="github-release"></a>
 
-Tag 是一个确定提交的版本标记；GitHub Release 在这个标记上附加版本说明和可下载的文件。发布前由维护者提交、推送本轮源码与文档，确认准备发布的提交和打包输入一致。脚本会包含未提交改动，因此不能只看包名就认定它对应某个 Git 提交。
+## 🚀 GitHub Release 联合发布
 
-以 `0.0.1` 为例，在生成最终归档后准备校验文件；重新打包后也需重新生成校验文件：
+### 🔐 为已验收的包生成校验文件
+
+确保每种格式只有一份受测产物。下面的命令从仓库根目录执行，在子目录中生成校验文件，记录的文件名不带本机路径。
 
 ```bash
-cd dist
-shasum -a 256 kopidb-0.0.1-macos-arm64.tar.gz > kopidb-0.0.1-macos-arm64.tar.gz.sha256
-shasum -a 256 -c kopidb-0.0.1-macos-arm64.tar.gz.sha256
+(
+  set -e
+  cd dist/v0.2.0
+  set -- kopidb-0.2.0-macos-arm64.tar.gz kopidb-0.2.0-cp313-cp313-macosx_*_arm64.whl
+  [ "$#" -eq 2 ] && [ -f "$1" ] && [ -f "$2" ] || exit 1
+  for file in "$@"; do
+    shasum -a 256 "$file" > "$file.sha256"
+    shasum -a 256 -c "$file.sha256"
+  done
+)
 ```
 
-然后由维护者在 [GitHub Releases](https://github.com/QinWenYan1/KopiDB/releases) 操作：
+**生成校验文件后，保留这两份已验收的原文件。** 即使源码和版本号没有变化，重新打包也可能改变压缩包的字节内容。如果替换任何一个包，须重新验证该包、生成对应校验文件并同步更新发布说明中的校验值。
 
-1. 选择 **Draft a new release**，创建或选择与本次版本对应的 tag，例如 `v0.0.1`。
-2. 新建 tag 时，**Target** 选择已经包含本轮修改的分支或提交；本项目通常使用 `main`，发布前核对提交。
-3. 填写标题、功能和平台要求，上传 `.tar.gz` 与对应 `.sha256` 两个附件。GitHub 自动生成的 **Source code** 文件是源码快照，不包含我们的预编译 SDK。
-4. 首个实验版本建议选择 **This is a pre-release**。先保存草稿核对附件，确认后再点击 **Publish release**。
-5. 从发布页面重新下载两个附件，放在同一目录运行上述校验命令，并按 README 的接入步骤检查下载结果。
+### 🏷️ 发布一个标签和四个附件
 
-GitHub 界面与选项以[官方发布说明](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository?tool=webui)为准。`dist/` 是本地交付输出，归档通过 Release 附件分发，不需要提交到 Git 仓库。
+1. 由维护者提交并推送源码和文档。核对标签 `v0.2.0` 指向与上述打包输入一致的提交。
+2. 在 [GitHub Releases](https://github.com/QinWenYan1/KopiDB/releases) 创建一份草稿。填写两端的升级要点、平台要求、安装入口和实际测试环境。
+3. 同时上传 **`.tar.gz`、`.tar.gz.sha256`、`.whl`、`.whl.sha256`**。GitHub 自动生成的 Source code 归档仅含源码。核对草稿中的文件名和校验值后由维护者发布。
+4. 从发布页将四个附件下载到一个新目录，按下节核验。把两个包的 SHA-256 与发布前保存的值逐一比较，再用下载的包运行双语首页示例。确认无误后，把两个首页的快速开始切换到本次发布页和实际附件名。
 
-面向使用者的具体接入步骤见[使用手册](usage.md#download-and-use)和[包内说明](../packaging/cpp/README.md)，[返回项目首页](../README.md#tools-and-docs)。实施与验收记录保留在 [STATE](../agent/STATE.md) 和 [PLAN](../agent/PLAN.md)，本页只维护打包设计与检查方法。
+<a id="verify-download"></a>
+
+### ✅ 校验下载的 SDK
+
+把所需的包和同一版本的同名 `.sha256` 文件放在一起。在仅包含本次下载文件的目录中执行以下命令。只使用一种 SDK 时，下载该包和对应校验文件即可。
+
+```bash
+shasum -a 256 -c ./kopidb-*.sha256
+```
+
+确认每个包都显示 `OK` 后再使用。若显示 `FAILED`，请停止安装并检查附件是否来自同一次发布。不要用自行生成的校验文件替代发布方提供的文件。
+
+发布操作详见 [GitHub 发布说明](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)。`dist/` 是本地输出目录，发布包无需提交到 Git 仓库。
+
+[使用手册](usage.md#download-and-use) · [包内说明](../packaging/cpp/README.md) · [返回项目首页](../README.md#tools-and-docs)

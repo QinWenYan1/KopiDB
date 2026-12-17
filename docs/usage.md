@@ -2,27 +2,29 @@
 
 [← 返回项目主页](../README.md#tools-and-docs)
 
-本页说明Python 和 C++ SDK 的接入方式、公开 API 和当前实现的使用边界。KopiDB 是用于学习数据库实现的嵌入式 KV 引擎，应用通过库接口直接使用，无需启动独立服务。
+本页示例使用 KopiDB **v0.2.0** 的 Python 和 C++ 接口。要试用新版，可以[从源码构建](#advanced-testing)。已有项目请先看[升级对照表](#upgrade-v020)。
 
 ## 🧭 目录
 
 - [🐍 Python 使用方法](#python-sdk)
+  - [🧾 自动和手动管理事务](#python-transactions)
 - [📦 C++ 下载与接入](#download-and-use)
 - [🛠️ 使用 Xmake](#xmake)
 - [🔧 使用 CMake](#cmake)
 - [⚙️ 运行配置](#configuration)
 - [💻 C++ 使用示例](#cpp-example)
 - [🧵 并发与事务](#concurrency-and-transactions)
+  - [📦 升级到 v0.2.0](#upgrade-v020)
 - [🧭 如何选择读写方式](#choosing-read-write-mode)
-- [🧪 进阶：源码构建与恢复测试](#advanced-testing)
+- [🧪 源码构建与模块测试](#advanced-testing)
 
 <a id="python-sdk"></a>
 
 ## 🐍 Python 使用方法
 
-按[首页的安装步骤](../README.md#python-sdk)下载 wheel。如果同时下载了同名的 `.sha256`，可在安装前运行 `shasum -a 256 -c kopidb-0.1.0-cp313-cp313-macosx_18_0_arm64.whl.sha256`，应显示 `OK`。
+按[首页的安装步骤](../README.md#python-sdk)安装 Python SDK。使用从发布页下载的包时，请同时下载与包同名的 `.sha256` 文件，按[校验步骤](packaging.md#verify-download)确认校验通过。v0.1.0 的 wheel 与发布的校验值不一致，请勿安装该附件。
 
-`put`、`get`、`remove` 和对应的批量方法都接受文本或字节。文本按 UTF-8 存储，因此 `"name"` 和 `b"name"` 是同一个 key。读取默认返回文本；读图片等任意字节时加 `as_bytes=True`。这也适用于事务和遍历。
+`put`、`get`、`remove` 和对应的批量方法都接受文本或字节。文本按 UTF-8 存储，因此 `"name"` 和 `b"name"` 是同一个 key。读取默认返回文本，读图片等任意字节时加 `as_bytes=True`。这也适用于事务和遍历。
 
 ```python
 import kopidb
@@ -37,19 +39,47 @@ assert db.get_batch(["name", "missing", "name"]) == [
     ("name", "小林"), ("missing", None), ("name", "小林"),
 ]
 
-tx = db.begin_tran(kopidb.IsolationLevel.READ_COMMITTED)
-tx.put("name", "小陈")
-if tx.commit():
-    print(db.get("name"))
-
 for key, value in db.begin(as_bytes=True):
     print(key, value)
 ```
 
-- **返回值**：查不到返回 `None`。批量读取和遍历用同一模式返回 key 和 value。如果数据不是有效 UTF-8，默认读取会抛 `UnicodeDecodeError`。
-- **写入**：不支持的参数类型抛 `TypeError`；写入空 key 或空 value 抛 `ValueError`。批量参数有错时整批都不会写入。
-- **事务**　`tx.get_isolation_level()` 返回创建时选择的级别。创建事务的线程负责读写和结束事务。写冲突会让 `commit()` 返回 `False`，主动取消用 `abort()`。详见[隔离级别对照](#choosing-read-write-mode)。
-- **维护**：`flush()` 刷一张内存表，`flush_all()` 刷完所有待刷表。`clear()` 清空整库；调用前结束事务、释放迭代器，并暂停其他线程对该库的访问。
+- **读取**　查不到返回 `None`。批量读取和遍历用同一模式返回 key 和 value。默认读取遇到无效 UTF-8 时抛出 `UnicodeDecodeError`。
+- **写入**　不支持的参数类型抛出 `TypeError`，空 key 或空 value 抛出 `ValueError`。批量参数有错时整批都不会写入。
+- **维护**　`flush()` 刷一张内存表，`flush_all()` 刷完所有待刷表。使用 `clear()` 前请阅读[清库条件](#concurrency-and-transactions)。
+
+<a id="python-transactions"></a>
+
+### 🧾 自动和手动管理事务
+
+一段代码成功时提交、出错时回滚，适合用 `with`。需要自己决定何时结束事务时，可以手动调用 `commit()` 或 `abort()`。传入 `IsolationLevel` 的枚举成员，三种级别的区别见[读写方式对照表](#choosing-read-write-mode)。
+
+```python
+from kopidb import IsolationLevel, LSM
+
+db = LSM("python-transactions")
+
+# 自动管理。正常退出时一起提交两次修改。
+with db.begin_tran(IsolationLevel.READ_COMMITTED) as tx:
+    tx.put("name", "小陈")
+    tx.put("city", "上海")
+assert db.get("name") == "小陈"
+
+# 手动管理。撤销这次修改，上一笔提交的值仍然可见。
+tx = db.begin_tran(IsolationLevel.REPEATABLE_READ)
+tx.put("name", "临时值")
+tx.abort()
+assert db.get("name") == "小陈"
+```
+
+| 场景 | 使用 `with` | 手动管理 |
+| --- | --- | --- |
+| 正常结束 | 退出时自动提交 | 调用 `tx.commit()`，成功返回 `True` |
+| 业务代码抛出异常 | 异常离开代码块时尝试回滚，继续抛出原异常。回滚失败的信息附在原异常上 | 由调用方决定是否调用 `tx.abort()` |
+| 写冲突 | 退出时抛出 `RuntimeError`，整笔事务已取消 | `tx.commit()` 返回 `False`，无需再回滚 |
+
+**同一笔事务只选择一种结束方式。** 在 `with` 内对同一个句柄调用 `commit()`、`abort()` 或再次进入 `with` 会抛出 `RuntimeError`。不同事务可以嵌套，内层提交后，外层回滚不会撤销内层的写入。如果在块内捕获了异常并正常退出，仍会自动提交。
+
+如果提交过程本身抛出异常，提交日志可能已经写出。`with` 会直接传递该异常。请先核实结果，避免对同一笔事务再次提交或回滚。
 
 <a id="download-and-use"></a>
 
@@ -57,7 +87,7 @@ for key, value in db.begin(as_bytes=True):
 
 预编译 SDK 面向 **macOS arm64**。使用时需要支持 C++20 的编译器，以及 **Xmake 或 CMake，任选一种**。具体构建环境与库的最低系统版本见包内 `BUILD-INFO.txt`。
 
-在 [GitHub Releases](https://github.com/QinWenYan1/KopiDB/releases) 中选择 `kopidb-<版本>-macos-arm64.tar.gz` 附件。若尚无对应附件，可按下方[从源码构建](#advanced-testing)的步骤生成同样的 SDK。
+在 [GitHub Releases](https://github.com/QinWenYan1/KopiDB/releases) 中选择所需版本的 `kopidb-<版本>-macos-arm64.tar.gz` 和同名的 `.sha256`，[校验](packaging.md#verify-download)通过再解压。若尚无 v0.2.0 附件，可按下方[从源码构建](#advanced-testing)的步骤生成新版 SDK。
 
 解压后，将文件夹命名为 `kopidb`，放入你自己项目的 `third_party/`：
 
@@ -136,7 +166,7 @@ cmake --build build
 
 ## 💻 C++ 使用示例
 
-下面在同一个数据库实例中演示五类用法，用注释区分；为突出调用流程，省略提交结果处理。
+下面使用 v0.2.0 在同一个数据库实例中演示五类用法。示例省略提交结果处理，实际使用时请检查返回值。
 
 ```cpp
 #include <lsm/engine.h>
@@ -159,7 +189,8 @@ int main() {
   }
 
   // ---------- 2. 显式事务：开启、读写、提交 ----------
-  auto tx = db.begin_tran(IsolationLevel::REPEATABLE_READ);
+  auto tx = db.begin_tran(IsolationLevel::READ_COMMITTED);
+  std::cout << "事务 ID = " << tx->get_tranc_id() << '\n';
   tx->put("user:1", "Alice");
   tx->put("user:2", "Bob");
   if (auto value = tx->get("user:1")) {
@@ -200,7 +231,7 @@ int main() {
 
 ## 🧵 并发与事务
 
-同一进程内，多个线程可以共享一个数据库实例。**同一线程可以在同一个或不同的数据库中同时开启多笔事务。** 每笔事务只能由创建它的线程使用。其他线程尝试读写、提交、回滚或查询该事务的隔离级别时，C++ 会抛出 `std::logic_error`，Python 会抛出 `RuntimeError`。
+同一进程内，多个线程可以共享一个数据库实例。**同一线程可以在同一个或不同的数据库中同时开启多笔事务。** 每笔事务只能由创建它的线程使用。其他线程尝试读写、结束事务或查询事务信息时，C++ 会抛出 `std::logic_error`，Python 会抛出 `RuntimeError`。
 
 ### 🧾 哪些写入会一起回滚
 
@@ -224,28 +255,39 @@ if second.commit():
 
 在 C++ 中，`begin_tran()` 返回 `std::shared_ptr<TranContext>`。`auto alias = tx;` 只复制句柄，两个句柄共享同一笔事务。通过其中一个提交或回滚后，另一个也不能再读写。编译器会拒绝直接复制或移动 `TranContext` 对象。
 
-每笔事务都要显式调用 `commit()` 或 `abort()`，包括只读事务。句柄离开作用域不会自动结束事务。发生写冲突时，`commit()` 返回 `false`（Python 为 `False`），整笔事务已经取消，无需再调用 `abort()`。
+C++ 和 Python 手动模式都要显式结束事务，包括只读事务。仅释放句柄不会自动提交或回滚。手动提交遇到写冲突时，`commit()` 返回 `false`（Python 为 `False`），整笔事务已经取消。Python 也可以用 [`with` 自动结束事务](#python-transactions)。
 
 同一个迭代器应串行使用。调用 `clear()` 前，先结束本库所有事务、销毁迭代器并暂停其他线程对本库的访问。只要还有一笔活跃事务，清库就会被拒绝。清空成功后可以继续读写。若在删除文件时失败，部分数据可能已经被删除，请处理错误后重试或销毁实例。
 
-### 📦 从旧版 SDK 升级
+<a id="upgrade-v020"></a>
 
-以上规则对应当前仓库源码。首页提供的 C++ v0.0.1 和 Python v0.1.0 是独立发布的预编译包，接口和线程检查可能有差异。更新仓库不会替换已安装的 SDK。
+### 📦 升级到 v0.2.0
 
-当前源码已移除实验性 `IsolationLevel::SERIALIZABLE`（Python 为 `IsolationLevel.SERIALIZABLE`）。升级前请根据下表重新选择隔离级别。旧编号 `3` 会被拒绝，系统不会自动降级为可重复读。若业务要求可串行化，当前三个级别都无法提供这一保证。
+**C++** 从 v0.0.1 升级时，请一起替换头文件和共享库，重新配置、编译并链接应用。**Python** 从 v0.1.0 升级时，请在运行程序的虚拟环境中安装新版 wheel，重启已加载旧扩展的解释器。
 
+| 旧用法 | v0.2.0 的写法 |
+| --- | --- |
+| `READ_UNOP_COMMITTED`、`READ_OP_COMMITTED` | 分别改用 `READ_UNCOMMITTED`、`READ_COMMITTED`。旧拼写已移除，编号仍为 0、1 |
+| `REPEATABLE_READ` | 名称和编号 2 保持不变 |
+| 实验性的 `SERIALIZABLE` | 已移除。旧编号 3 会被拒绝。三种现有级别都不提供可串行化保证 |
+| C++ 直接构造或按值复制事务对象 | 调用 `db.begin_tran(level)` 创建，复制返回的 `shared_ptr` 可共享句柄 |
+| C++ 直接读取 `tx->tranc_id_`、`tx->isolation_level_` | 改为 `tx->get_tranc_id()`、`tx->get_isolation_level()`。内部状态已私有化 |
+| C++ 带参数提交 | 业务代码统一调用 `tx->commit()`，提交接口不再接受参数 |
+| Python 手动管理事务 | 原用法保留，可改用 `with db.begin_tran(level) as tx:` |
+
+两端都能查询隔离级别。事务 ID 的只读接口仅在 C++ SDK 提供，返回值为创建这笔事务时分配的编号。
 
 <a id="choosing-read-write-mode"></a>
 
 ## 🧭 如何选择读写方式
 
-需要把多次修改一起提交或回滚时，使用 `begin_tran()` 并选择隔离级别。下表使用 C++ 枚举名。Python 推荐使用 `READ_UNCOMMITTED`、`READ_COMMITTED` 和 `REPEATABLE_READ`，也兼容下表中的 C++ 拼写。
+需要把多次修改一起提交或回滚时，使用 `begin_tran()` 并选择隔离级别。两端枚举名一致。例如读已提交在 C++ 中写作 `IsolationLevel::READ_COMMITTED`，在 Python 中写作 `IsolationLevel.READ_COMMITTED`。
 
 | 方式 | 读取表现 | 写入与结束方式 | 事务版本号如何分配 | 查询版本上限 | 允许读取其他事务未提交的修改吗 | 已回滚记录 |
 | --- | --- | --- | --- | --- | --- | --- |
 | **直接操作** | 每次独立查询 | 每次写入独立提交 | 单次写入或删除分配一个新 ID，非空批次共用一个新 ID，查询不分配 ID | 普通点查和批查不限版本 | 允许 | 排除 |
-| **读未提交** `READ_UNOP_COMMITTED` | 每次重新查询，读到的修改可能被回滚 | 立即写入，显式提交或回滚 | 同一事务共用一个 ID | 不限版本 | 允许 | 排除 |
-| **读已提交** `READ_OP_COMMITTED` | 优先读自己的修改，每次重查其他已提交的值 | 先暂存，提交时检查写冲突，也可回滚 | 同一事务共用一个 ID | 不限版本 | 不允许 | 排除 |
+| **读未提交** `READ_UNCOMMITTED` | 每次重新查询，读到的修改可能被回滚 | 立即写入，回滚后隐藏本事务的版本 | 同一事务共用一个 ID | 不限版本 | 允许 | 排除 |
+| **读已提交** `READ_COMMITTED` | 优先读自己的修改，每次重查其他已提交的值 | 先暂存，提交时检查写冲突，也可回滚 | 同一事务共用一个 ID | 不限版本 | 不允许 | 排除 |
 | **可重复读** `REPEATABLE_READ` | 优先读自己的修改，同一 key 保留首次结果，包括“不存在” | 先暂存，提交时检查写冲突，也可回滚 | 同一事务共用一个 ID | 首次查询以本事务 ID 为上限，之后复用缓存 | 不允许 | 排除 |
 
 - **版本选择**　显式事务在创建时获得 ID，提交顺序可以不同。不限版本（上限为 `0`）时，依然选择同一 key 可见记录中 ID 最大的版本。若只有版本 5 和 6 可见，即使事务 5 更晚写入，普通查询仍选版本 6。
@@ -256,17 +298,18 @@ if second.commit():
 
 <a id="advanced-testing"></a>
 
-## 🧪 进阶：源码构建与恢复测试
+## 🧪 源码构建与模块测试
 
 ### 🧰 从源码构建 SDK（可选）
 
-在 KopiDB 源码仓库根目录执行，需要 C++20 编译器和 [Xmake](https://xmake.io)：
+在 Apple Silicon Mac 上准备 C++20 编译器和 [Xmake](https://xmake.io)。在仓库根目录按需选择一条命令，Python 还需要标准 arm64 CPython 3.13。
 
 ```bash
-./scripts/package_cpp.sh
+./scripts/package_cpp.sh   # 生成 C++ SDK 压缩包
+./sdk/build_python_sdk.sh  # 生成包含引擎的 Python wheel
 ```
 
-脚本在临时源码副本中构建，压缩包输出到 `dist/`，不改变原工作区的构建模式。也可只构建、安装共享库及接入配置：
+两个脚本分别在临时目录构建，输出到 `dist/`，不改变原工作区的构建模式。Python 安装命令见[快速开始](../README.md#python-sdk)。若只需要安装 C++ 共享库和接入配置，也可以执行以下命令。
 
 ```bash
 KOPIDB_PREFIX="$HOME/.local/kopidb"
@@ -288,7 +331,3 @@ xmake run test_skiplist
 ```
 
 手动选择测试与查看源码覆盖率的方法见[测试覆盖率说明](coverage.md)。
-
-### 🔁 恢复测试开关
-
-**`commit()` 的测试参数**：正常业务使用 `tx->commit()`，`test_fail` 默认为 `false`。`commit(true)` 仅供恢复测试：暂存型事务确认提交日志写出后，故意跳过修改的应用，仍登记提交并返回 `true`，由测试关闭重启来验证日志重放。这个 `true` 不表示当前实例的数据已经更新；开关不会主动终止进程，读未提交事务会忽略它并正常提交。
