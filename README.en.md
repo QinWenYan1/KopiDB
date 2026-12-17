@@ -29,17 +29,17 @@ KopiDB is an **embedded LSM-tree key-value database in C++20**, built for learni
 
 ## 🐍 Python Quick Start
 
-Use **Apple Silicon and standard arm64 CPython 3.13**. To try `with` transactions in v0.2.0, install Xmake and a C++20 compiler, then build and install the wheel from the repository root.
+Use **Apple Silicon and standard arm64 CPython 3.13** on macOS 18.0 or later. The wheel includes the database engine.
 
-> The [v0.1.0 wheel](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.1.0) fails verification against its published SHA-256 checksum. Do not install that attachment.
+Download the [Python SDK v0.2.0 wheel](https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl) and its [SHA-256 checksum](https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl.sha256) to the same directory. Run these commands there.
 
 ```bash
-./sdk/build_python_sdk.sh
-python3.13 -m venv .venv
-.venv/bin/python -m pip install ./dist/kopidb-0.2.0-cp313-cp313-macosx_*_arm64.whl
+shasum -a 256 -c kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl.sha256 &&
+  python3.13 -m venv .venv &&
+  .venv/bin/python -m pip install --no-index --no-deps ./kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl
 ```
 
-Run the example with `.venv/bin/python`. The Chinese guide covers [text, bytes, and batches](docs/usage.md#python-sdk) and [transaction management](docs/usage.md#python-transactions).
+Save the example as `demo.py` and run `.venv/bin/python demo.py`. The Chinese guide covers [text, bytes, and batches](docs/usage.md#python-sdk) and [transaction management](docs/usage.md#python-transactions).
 
 ```python
 import kopidb
@@ -60,9 +60,16 @@ with db.begin_tran(kopidb.IsolationLevel.READ_COMMITTED) as tx:
 
 ## 📦 C++ Quick Start
 
-The prebuilt C++ SDK targets **macOS arm64**. Use a C++20-capable compiler and either Xmake or CMake. The package's `BUILD-INFO.txt` records its build environment and minimum OS version.
+The prebuilt C++ SDK targets **Apple Silicon Macs running macOS 18.0 or later**. Use a C++20 compiler and either Xmake or CMake.
 
-**1. Get the SDK.** Download and [verify](docs/packaging.md#verify-download) `kopidb-0.0.1-macos-arm64.tar.gz` from [C++ SDK v0.0.1](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.0.1) or [build v0.2.0 from source](docs/usage.md#advanced-testing). Rename the extracted directory to `kopidb` and place it in your project's `third_party/` directory.
+**1. Get the SDK.** Download the [C++ SDK v0.2.0 archive](https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-macos-arm64.tar.gz) and its [SHA-256 checksum](https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-macos-arm64.tar.gz.sha256). Verify and extract the archive in the download directory.
+
+```bash
+shasum -a 256 -c kopidb-0.2.0-macos-arm64.tar.gz.sha256 &&
+  tar -xzf kopidb-0.2.0-macos-arm64.tar.gz
+```
+
+Rename the extracted directory to `kopidb` and place it in your project's `third_party/` directory.
 
 ```text
 your-project/
@@ -124,7 +131,7 @@ int main() {
 }
 ```
 
-Data is stored in `my-data/` under the application's working directory. No configuration file is needed for the defaults. For custom settings, put [config.toml](config.toml) in the application's working directory; WiscKey is disabled by default.
+Data is stored in `my-data/` under the application's working directory. With `xmake run my_app`, look next to the executable. WiscKey is disabled by default. To customize settings, put [config.toml](config.toml) in the working directory.
 
 <a id="concurrency-and-transactions"></a>
 <a id="choosing-read-write-mode"></a>

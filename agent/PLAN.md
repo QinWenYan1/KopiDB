@@ -2,9 +2,11 @@
 
 ## C++ 与 Python SDK v0.2.0 · 2026-12-16
 
+**已完成**　2026-12-18 [v0.2.0 正式发布](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.2.0)，7 个阶段共 33 项全部通过。[发布后验证](#执行记录)
+
 **目标**　在同一个 GitHub Release 提供 macOS arm64 的 C++ SDK 和标准 CPython 3.13 wheel。两端支持相同的三种隔离级别和无参提交。C++ 用户通过只读接口查询事务信息，Python 用户可选择手动结束事务或使用 `with`。
 
-**完成标准**　从发布页下载的两份包与本轮独立安装通过的文件校验值一致，使用者按双语首页即可运行示例。源码验证、包验证、用户实际发布分别记录。范围依据见 [STATE](STATE.md#next-work)。
+**完成标准**　从发布页下载的两份包与本轮独立安装通过的文件校验值一致，使用者按双语首页即可运行示例。源码验证、包验证、用户实际发布分别记录。接口范围见 [STATE](STATE.md#sdk-v020)。
 
 **分工**　用户手写 `include/` 与 `src/`，并执行 Git 操作和 GitHub 发布。助手逐函数给出位置与实现，负责测试、Python 绑定与封装、文档、版本配置、打包及发布指引。沿用现有事务算法、WAL 和磁盘格式。
 
@@ -18,7 +20,7 @@
 | ④ Python 自动结束事务 | 在 `api.py` 添加 `__enter__()` 和 `__exit__()`，保留手动用法。 | 正常退出提交，业务异常触发回滚，写冲突可见，提交异常不会触发二次结束。 | 已完成 |
 | ⑤ 回归与升级说明 | 对齐版本配置，重建并回归两端，同步双语首页和接入文档。 | 常规回归通过，示例与真实 API 一致，旧调用方能找到迁移办法。 | 已完成 |
 | ⑥ 构建与独立安装 | 用现有脚本生成 C++ 压缩包和 Python wheel，分别在仓库外接入。 | 两端均能独立运行、提交、回滚和重开。加载的库来自受测包。 | 已完成 |
-| ⑦ 联合发布 | 为两个包生成校验文件，准备双语发布说明，由用户发布 `v0.2.0`。 | 同一标签指向对应源码，四个附件可下载，下载文件通过校验及示例复核。 | 2/3，待用户发布及下载复核 |
+| ⑦ 联合发布 | 为两个包生成校验文件，准备双语发布说明，由用户发布 `v0.2.0`。 | 同一标签指向对应源码，四个附件可下载，下载文件通过校验及示例复核。 | 已完成 |
 
 <!-- plan-progress: C++ 与 Python SDK v0.2.0 -->
 
@@ -80,22 +82,22 @@
 
 - [x] **7.1** 为验收通过的 `.tar.gz` 和 `.whl` 分别生成并复核同名 `.sha256`。记录文件名、校验值和构建对应的提交。
 - [x] **7.2** 准备标签 `v0.2.0`、中英文标题与发布说明、附件清单和操作指引。按两个旧版本分别核对变化，列明接口迁移、实验级别移除、线程约定与[已回滚版本清理](AUDIT.md#a16)。
-- [ ] **7.3** 用户完成 GitHub 发布后，复核标签和双语下载入口，从发布页重新下载四个附件，校验两个包并运行示例。记录发布证据与实际复核范围，再更新 [STATE](STATE.md#next-work)。
+- [x] **7.3** 用户完成 GitHub 发布后，复核标签和双语下载入口，从发布页重新下载四个附件，校验两个包并运行示例。记录发布证据与实际复核范围，再更新 [STATE](STATE.md#next-work)。
 
 <!-- /plan-progress -->
 
 ## 执行记录
 
-2026-12-18 步骤 7.1、7.2 已完成。先按下表核对两个原包的字节数和 SHA-256，再在 `dist/v0.2.0/` 生成只含摘要和文件名的校验文件。两个包均通过 `shasum -a 256 -c`，发布说明中的摘要与验收记录一致。未重新构建。GitHub 的 `main` 本次核对时为 `e9fc19b`，相对受测提交只更新了 PLAN 和 STATE。
+**2026-12-18 步骤 7.3 已通过。** [GitHub Release v0.2.0](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.2.0) 是本次核对时的最新正式版。[标签提交 21ca1cf](https://github.com/QinWenYan1/KopiDB/commit/21ca1cf95c6a401038cad001264b768b34689969) 与[受测提交 23f837b](https://github.com/QinWenYan1/KopiDB/commit/23f837b4124fd3c1c0b40621298d3cb63d473551) 仅有 `agent/` 下三份协作文档的差异。
 
-**交给维护者发布**
+- 从发布说明中的四个公开链接重新下载到独立临时目录。两个包和两个校验文件均与本地验收文件逐字节相同，大小和 SHA-256 与 [GitHub 附件记录](https://api.github.com/repos/QinWenYan1/KopiDB/releases/tags/v0.2.0) 一致。两个包均通过 `shasum -a 256 -c`，摘要与下表一致。
+- 在 macOS arm64 创建独立 CPython 3.13.1 虚拟环境，离线安装下载的 wheel。确认从虚拟环境加载 0.2.0，执行发布页示例和 `python -I test_sdk.py -v`，25/25 通过。
+- 分别运行中英文首页的 Python 示例，并用下载的 C++ SDK 分别以 Xmake 和 CMake 构建、运行两版首页的 C++ 示例。6 组均输出 `Alice`，另起 Python 进程重开每个示例的数据库，确认 `name` 已删除、`user:1` 和 `user:2` 已提交。Xmake 运行目录按实际生成的 `my-data/` 定位。
+- [中文首页](../README.md#python-sdk)、[英文首页](../README.en.md#python-sdk) 和[使用手册](../docs/usage.md) 已切换至正式包。两版首页各 4 个直链与发布附件逐一匹配，安装命令与已执行的发布说明一致。3 份文档中的 79 个本地链接和 12 段 Bash、Zsh 命令语法均已核对。旧版 Python 发布页已有停用提示，校验差异继续保留在 [A26](AUDIT.md#a26)。
 
-1. 继续编辑 [GitHub Releases](https://github.com/QinWenYan1/KopiDB/releases) 中已有的 `v0.2.0` 草稿。目标为 `main`，核对时的 `21ca1cf` 与[受测提交 23f837b](https://github.com/QinWenYan1/KopiDB/commit/23f837b4124fd3c1c0b40621298d3cb63d473551) 仅协作文档有差异。
-2. 标题为「KopiDB v0.2.0 — C++ and Python SDKs for macOS arm64」。复制本机 `dist/RELEASE_NOTES-v0.2.0.md` 替换草稿正文。新版在顶部按 SDK 分行提供安装包和校验文件直链，其余正文与草稿一致。
-3. 2026-12-18 核对草稿的四个附件，GitHub 记录的文件名和 SHA-256 均与本地一致，无需重新上传。表格使用正式标签路径，待发布后逐一验证下载。操作详见[联合发布流程](../docs/packaging.md#github-release)。
-4. 发布后按 7.3 从 GitHub 下载到新目录复核，再更新双语首页。旧版 Python 停用提示见 [A26](AUDIT.md#a26)。
+2026-12-18 步骤 7.1、7.2 已完成。按下表核对两个原包的字节数和 SHA-256，在 `dist/v0.2.0/` 生成只含摘要和文件名的校验文件。未重新构建。双语说明 `dist/RELEASE_NOTES-v0.2.0.md` 的顶部按 SDK 分行提供安装包和校验文件直链，正文与正式发布页一致。操作详见[联合发布流程](../docs/packaging.md#github-release)。
 
-**发布前复核**　发布说明中的两组命令通过 Bash 和 Zsh 语法检查。在独立临时目录用 Zsh 执行，Python 离线安装成功并运行 `with` 示例，C++ 解压后按包内说明用 CMake 编译运行并输出 `Alice`。用内容不符的测试副本核对两条命令均在校验失败时停止。以上使用本地文件，发布后下载验证仍待执行。
+**发布前复核**　发布说明中的两组命令通过 Bash 和 Zsh 语法检查。在独立临时目录用 Zsh 执行，Python 离线安装成功并运行 `with` 示例，C++ 解压后按包内说明用 CMake 编译运行并输出 `Alice`。用内容不符的测试副本核对两条命令均在校验失败时停止。
 
 2026-12-17 阶段⑥已验收。构建输入来自 `23f837b4124fd3c1c0b40621298d3cb63d473551`。使用 `./scripts/package_cpp.sh dist/v0.2.0` 和 `./sdk/build_python_sdk.sh dist/v0.2.0` 构建。首次构建时 Xmake 无法在沙箱中创建依赖锁，获准使用本机缓存后构建成功。Xmake 提示 `$(buildir)` 已弃用，当前两个构建均可完成。
 
@@ -104,7 +106,7 @@
 | `kopidb-0.2.0-macos-arm64.tar.gz` | 515903 | `b433b0ae7a09d69e8e311d39a4a24b813597b3e0f983e014244621feaa71257f` |
 | `kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl` | 631619 | `076d3834950aa96b3c7a3dd9f0cd79a1b367e177eb10b695671905f7e0bc2ce0` |
 
-阶段⑦生成附件前，先将文件与本表逐一比对。输入变化需重新验收受影响的包。两包内的 `libkopidb.so` 逐字节一致。实测环境为 macOS 27.2 arm64、Apple Clang 16、标准 CPython 3.13.1，库和 wheel 的最低系统标签为 macOS 18.0，仅在构建主机上运行验证。
+两包内的 `libkopidb.so` 逐字节一致。实测环境为 macOS 27.2 arm64、Apple Clang 16、标准 CPython 3.13.1，库和 wheel 的最低系统标签为 macOS 18.0，仅在构建主机上运行验证。
 
 - C++ 压缩包 36 个文件，核对头文件、库、接入配置、许可和构建信息。解压到仓库外带空格的路径，在 Xmake、CMake 项目中分别编译并运行双语首页、使用手册、包内示例。每套工程还验证共享库依赖和无依赖目标。
 - Python 包通过 `check_wheel.py`。仓库外新虚拟环境执行 `pip install --no-index --no-deps`，确认版本为 0.2.0，`python -I test_sdk.py -v` 通过 25/25。两版首页和使用手册中的 5 个 Python 示例运行通过。

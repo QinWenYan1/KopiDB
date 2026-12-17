@@ -2,7 +2,7 @@
 
 [← 返回项目主页](../README.md#tools-and-docs)
 
-本页示例使用 KopiDB **v0.2.0** 的 Python 和 C++ 接口。要试用新版，可以[从源码构建](#advanced-testing)。已有项目请先看[升级对照表](#upgrade-v020)。
+本页示例使用 [KopiDB v0.2.0](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.2.0) 的 Python 和 C++ 接口。可下载预编译包或[从源码构建](#advanced-testing)。已有项目请先看[升级对照表](#upgrade-v020)。
 
 ## 🧭 目录
 
@@ -22,7 +22,9 @@
 
 ## 🐍 Python 使用方法
 
-按[首页的安装步骤](../README.md#python-sdk)安装 Python SDK。使用从发布页下载的包时，请同时下载与包同名的 `.sha256` 文件，按[校验步骤](packaging.md#verify-download)确认校验通过。v0.1.0 的 wheel 与发布的校验值不一致，请勿安装该附件。
+按[首页的安装步骤](../README.md#python-sdk)下载并校验 v0.2.0 wheel，随后在虚拟环境中安装。预编译包适用于 Apple Silicon Mac 和标准 arm64 CPython 3.13，最低系统版本为 macOS 18.0。
+
+> [v0.1.0 的 wheel](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.1.0) 与发布的校验值不一致，请勿安装该附件。
 
 `put`、`get`、`remove` 和对应的批量方法都接受文本或字节。文本按 UTF-8 存储，因此 `"name"` 和 `b"name"` 是同一个 key。读取默认返回文本，读图片等任意字节时加 `as_bytes=True`。这也适用于事务和遍历。
 
@@ -87,7 +89,7 @@ assert db.get("name") == "小陈"
 
 预编译 SDK 面向 **macOS arm64**。使用时需要支持 C++20 的编译器，以及 **Xmake 或 CMake，任选一种**。具体构建环境与库的最低系统版本见包内 `BUILD-INFO.txt`。
 
-在 [GitHub Releases](https://github.com/QinWenYan1/KopiDB/releases) 中选择所需版本的 `kopidb-<版本>-macos-arm64.tar.gz` 和同名的 `.sha256`，[校验](packaging.md#verify-download)通过再解压。若尚无 v0.2.0 附件，可按下方[从源码构建](#advanced-testing)的步骤生成新版 SDK。
+从 [v0.2.0 发布页](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.2.0) 的 C++ 行下载 `kopidb-0.2.0-macos-arm64.tar.gz` 和同名的 `.sha256` 文件，按[首页步骤](../README.md#download-and-use)校验并解压。
 
 解压后，将文件夹命名为 `kopidb`，放入你自己项目的 `third_party/`：
 
@@ -309,7 +311,14 @@ C++ 和 Python 手动模式都要显式结束事务，包括只读事务。仅�
 ./sdk/build_python_sdk.sh  # 生成包含引擎的 Python wheel
 ```
 
-两个脚本分别在临时目录构建，输出到 `dist/`，不改变原工作区的构建模式。Python 安装命令见[快速开始](../README.md#python-sdk)。若只需要安装 C++ 共享库和接入配置，也可以执行以下命令。
+两个脚本分别在临时目录构建，输出到 `dist/`，不改变原工作区的构建模式。安装自己构建的 Python 包时，在仓库根目录执行以下命令，确保 `dist/` 中只有一个匹配的 wheel。
+
+```bash
+python3.13 -m venv .venv
+.venv/bin/python -m pip install --no-index --no-deps ./dist/kopidb-0.2.0-cp313-cp313-macosx_*_arm64.whl
+```
+
+若只需要安装 C++ 共享库和接入配置，也可以执行以下命令。
 
 ```bash
 KOPIDB_PREFIX="$HOME/.local/kopidb"

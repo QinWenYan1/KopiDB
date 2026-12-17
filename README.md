@@ -29,17 +29,17 @@ KopiDB 是一个用于学习与实验的 **C++20 嵌入式 LSM-tree KV 数据库
 
 ## 🐍 Python 快速开始
 
-使用 **Apple Silicon 和标准 arm64 CPython 3.13**。要体验 v0.2.0 的 `with` 事务，请准备 Xmake 和 C++20 编译器，在仓库根目录构建并安装。
+适用于 **Apple Silicon Mac 和标准 arm64 CPython 3.13**，最低系统版本为 macOS 18.0。预编译包已包含数据库引擎。
 
-> [v0.1.0 的 wheel](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.1.0) 与随附的 SHA-256 校验值不一致，请勿安装该附件。
+下载 [Python SDK v0.2.0（wheel）](https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl) 和 [SHA-256 校验文件](https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl.sha256)，放在同一目录，在该目录中执行以下命令。
 
 ```bash
-./sdk/build_python_sdk.sh
-python3.13 -m venv .venv
-.venv/bin/python -m pip install ./dist/kopidb-0.2.0-cp313-cp313-macosx_*_arm64.whl
+shasum -a 256 -c kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl.sha256 &&
+  python3.13 -m venv .venv &&
+  .venv/bin/python -m pip install --no-index --no-deps ./kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl
 ```
 
-用 `.venv/bin/python` 运行下面的代码。更多示例见[文本、字节与批量操作](docs/usage.md#python-sdk)和[事务管理](docs/usage.md#python-transactions)。
+将下面的代码保存为 `demo.py`，运行 `.venv/bin/python demo.py`。更多示例见[文本、字节与批量操作](docs/usage.md#python-sdk)和[事务管理](docs/usage.md#python-transactions)。
 
 ```python
 import kopidb
@@ -60,9 +60,16 @@ with db.begin_tran(kopidb.IsolationLevel.READ_COMMITTED) as tx:
 
 ## 📦 C++ 快速开始
 
-预编译 C++ SDK 面向 **macOS arm64**。准备支持 C++20 的编译器，以及 Xmake 或 CMake；包内 `BUILD-INFO.txt` 记录该产物的构建环境和最低系统版本。
+适用于 **macOS 18.0 及以上的 Apple Silicon Mac**。准备支持 C++20 的编译器和 Xmake 或 CMake。
 
-**1. 获取 SDK。** 下载并[校验](docs/packaging.md#verify-download) [C++ SDK v0.0.1](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.0.1) 的 `kopidb-0.0.1-macos-arm64.tar.gz`，或[从源码构建 v0.2.0](docs/usage.md#advanced-testing)。解压后将目录命名为 `kopidb`，放入自己项目的 `third_party/`。
+**1. 获取 SDK。** 下载 [C++ SDK v0.2.0（tar.gz）](https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-macos-arm64.tar.gz) 和 [SHA-256 校验文件](https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-macos-arm64.tar.gz.sha256)，在下载目录中校验并解压。
+
+```bash
+shasum -a 256 -c kopidb-0.2.0-macos-arm64.tar.gz.sha256 &&
+  tar -xzf kopidb-0.2.0-macos-arm64.tar.gz
+```
+
+将解压出的目录改名为 `kopidb`，放入自己项目的 `third_party/`。
 
 ```text
 你的项目/
@@ -124,7 +131,7 @@ int main() {
 }
 ```
 
-数据保存在程序工作目录的 `my-data/`。无需配置文件即可使用默认设置；自定义参数时，将 [config.toml](config.toml) 放在工作目录，WiscKey 默认关闭。
+数据保存在程序工作目录的 `my-data/`。用 `xmake run my_app` 启动时，可在可执行文件旁查找该目录。WiscKey 默认关闭，如需自定义设置，将 [config.toml](config.toml) 放在工作目录。
 
 <a id="concurrency-and-transactions"></a>
 <a id="choosing-read-write-mode"></a>
