@@ -18,8 +18,7 @@ KopiDB 是一个用于学习与实验的 **C++20 嵌入式 LSM-tree KV 数据库
 
 - [🐍 Python 快速开始](#python-sdk)
 - [📦 C++ 快速开始](#download-and-use)
-- [💻 最小使用示例](#cpp-example)
-  - [🧵 事务与线程](#concurrency-and-transactions)
+- [🧵 事务与线程](#concurrency-and-transactions)
 - [📚 文档导航](#tools-and-docs)
 - [⚡ 优化记录](#optimizations)
 - [📖 LSM 与学习资料](#learning-docs)
@@ -29,17 +28,13 @@ KopiDB 是一个用于学习与实验的 **C++20 嵌入式 LSM-tree KV 数据库
 
 ## 🐍 Python 快速开始
 
-适用于 **Apple Silicon Mac 和标准 arm64 CPython 3.13**，最低系统版本为 macOS 18.0。预编译包已包含数据库引擎。
-
-下载 [Python SDK v0.2.0（wheel）](https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl) 和 [SHA-256 校验文件](https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl.sha256)，放在同一目录，在该目录中执行以下命令。
+在 **Apple Silicon Mac（macOS 18.0+）** 上激活[标准 arm64 CPython 3.13 虚拟环境](docs/usage.md#python-install)。用一条命令从 GitHub 下载、校验并安装 v0.2.0。
 
 ```bash
-shasum -a 256 -c kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl.sha256 &&
-  python3.13 -m venv .venv &&
-  .venv/bin/python -m pip install --no-index --no-deps ./kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl
+python -m pip install "https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl#sha256=076d3834950aa96b3c7a3dd9f0cd79a1b367e177eb10b695671905f7e0bc2ce0"
 ```
 
-将下面的代码保存为 `demo.py`，运行 `.venv/bin/python demo.py`。更多示例见[文本、字节与批量操作](docs/usage.md#python-sdk)和[事务管理](docs/usage.md#python-transactions)。
+将下面的代码保存为 `demo.py`，运行 `python demo.py`，终端会输出 `Alice`。
 
 ```python
 import kopidb
@@ -47,66 +42,19 @@ import kopidb
 db = kopidb.LSM("my-data")
 db.put("name", "Alice")
 print(db.get("name"))  # Alice
+db.put("name", "Bob")
 db.remove("name")
-
-# 正常退出时提交，异常离开时尝试回滚。
-with db.begin_tran(kopidb.IsolationLevel.READ_COMMITTED) as tx:
-    tx.put("user:1", "Alice")
-    tx.put("user:2", "Bob")
 ```
+
+[离线安装](docs/usage.md#python-offline) · [文本、字节与批量操作](docs/usage.md#python-data) · [自动提交与回滚](docs/usage.md#python-transactions)
 
 <a id="build-and-test"></a>
 <a id="download-and-use"></a>
+<a id="cpp-example"></a>
 
 ## 📦 C++ 快速开始
 
-适用于 **macOS 18.0 及以上的 Apple Silicon Mac**。准备支持 C++20 的编译器和 Xmake 或 CMake。
-
-**1. 获取 SDK。** 下载 [C++ SDK v0.2.0（tar.gz）](https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-macos-arm64.tar.gz) 和 [SHA-256 校验文件](https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-macos-arm64.tar.gz.sha256)，在下载目录中校验并解压。
-
-```bash
-shasum -a 256 -c kopidb-0.2.0-macos-arm64.tar.gz.sha256 &&
-  tar -xzf kopidb-0.2.0-macos-arm64.tar.gz
-```
-
-将解压出的目录改名为 `kopidb`，放入自己项目的 `third_party/`。
-
-```text
-你的项目/
-├── main.cpp
-├── xmake.lua
-└── third_party/kopidb/
-    ├── include/
-    ├── lib/
-    ├── xmake.lua
-    └── KopiDBConfig.cmake
-```
-
-**2. 添加依赖。** 将下一节示例保存为 `main.cpp`，在自己项目的 `xmake.lua` 中写入：
-
-```lua
-includes("third_party/kopidb")
-
-target("my_app")
-    set_kind("binary")
-    add_files("main.cpp")
-    add_deps("kopidb")
-```
-
-**3. 编译并运行自己的程序。**
-
-```bash
-xmake
-xmake run my_app
-```
-
-程序只需引入 `<lsm/engine.h>`。运行时保留 SDK 共享库，移动 SDK 后重新配置并构建程序。
-
-使用 CMake 请看[接入步骤](docs/usage.md#cmake)。从源码构建和打包请看[打包说明](docs/packaging.md)。
-
-<a id="cpp-example"></a>
-
-## 💻 最小使用示例
+在 **Apple Silicon Mac（macOS 18.0+）** 上下载 [C++ SDK v0.2.0](https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-macos-arm64.tar.gz) 并[校验解压](docs/usage.md#download-and-use)。将解压目录改名为 `kopidb`，在它旁边新建 `main.cpp`。
 
 ```cpp
 #include <lsm/engine.h>
@@ -114,29 +62,50 @@ xmake run my_app
 
 int main() {
   kopidb::LSM db("my-data");
-
-  // 普通 CRUD：独立调用即可。
   db.put("name", "Alice");
   if (auto value = db.get("name")) {
-    std::cout << *value << '\n';
+    std::cout << *value << '\n';  // Alice
   }
   db.put("name", "Bob");
   db.remove("name");
-
-  // 显式事务：将多次修改一起提交。
-  auto tx = db.begin_tran(kopidb::IsolationLevel::REPEATABLE_READ);
-  tx->put("user:1", "Alice");
-  tx->put("user:2", "Bob");
-  tx->commit();  // 示例省略结果处理，实际使用需检查提交结果。
 }
 ```
 
-数据保存在程序工作目录的 `my-data/`。用 `xmake run my_app` 启动时，可在可执行文件旁查找该目录。WiscKey 默认关闭，如需自定义设置，将 [config.toml](config.toml) 放在工作目录。
+在 `main.cpp` 所在目录用 Apple Clang 编译运行。SDK 已包含数据库动态库。
+
+```bash
+clang++ -std=c++20 main.cpp -Ikopidb/include/kopidb \
+  kopidb/lib/libkopidb.so -Wl,-rpath,@loader_path/kopidb/lib -o demo && ./demo
+```
+
+接入已有项目可选 [Xmake](docs/usage.md#xmake) 或 [CMake](docs/usage.md#cmake)。两个示例都将数据写入当前目录的 `my-data/`，可按需[自定义配置](docs/usage.md#configuration)。
 
 <a id="concurrency-and-transactions"></a>
 <a id="choosing-read-write-mode"></a>
 
-### 🧵 事务与线程
+## 🧵 事务与线程
+
+<details>
+<summary>示例 · 用一笔事务写入两个 key</summary>
+
+**Python**　把这段代码加到 `demo.py` 末尾。正常退出时自动提交，异常离开时尝试回滚。
+
+```python
+with db.begin_tran(kopidb.IsolationLevel.READ_COMMITTED) as tx:
+    tx.put("user:1", "Alice")
+    tx.put("user:2", "Bob")
+```
+
+**C++**　把这段代码放在 `main()` 的右花括号前。示例省略结果处理，实际使用时请检查 `commit()` 的返回值。
+
+```cpp
+auto tx = db.begin_tran(kopidb::IsolationLevel::REPEATABLE_READ);
+tx->put("user:1", "Alice");
+tx->put("user:2", "Bob");
+tx->commit();
+```
+
+</details>
 
 多个线程可以共享同一个 DB，同一线程可以开启多笔事务。每笔事务由创建它的线程读写和结束。C++ 需调用 `commit()` 或 `abort()`，Python 也可以用 `with` 自动管理。
 

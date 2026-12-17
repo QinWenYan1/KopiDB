@@ -18,8 +18,7 @@ KopiDB is an **embedded LSM-tree key-value database in C++20**, built for learni
 
 - [🐍 Python Quick Start](#python-sdk)
 - [📦 C++ Quick Start](#download-and-use)
-- [💻 Minimal Example](#cpp-example)
-  - [🧵 Transactions and Threads](#concurrency-and-transactions)
+- [🧵 Transactions and Threads](#concurrency-and-transactions)
 - [📚 Documentation](#tools-and-docs)
 - [⚡ Optimization Notes](#optimizations)
 - [📖 LSM and Learning Resources](#learning-docs)
@@ -29,17 +28,13 @@ KopiDB is an **embedded LSM-tree key-value database in C++20**, built for learni
 
 ## 🐍 Python Quick Start
 
-Use **Apple Silicon and standard arm64 CPython 3.13** on macOS 18.0 or later. The wheel includes the database engine.
-
-Download the [Python SDK v0.2.0 wheel](https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl) and its [SHA-256 checksum](https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl.sha256) to the same directory. Run these commands there.
+On **Apple Silicon (macOS 18.0+)**, activate a [standard arm64 CPython 3.13 virtual environment](docs/usage.md#python-install). One command downloads, verifies, and installs v0.2.0 from GitHub.
 
 ```bash
-shasum -a 256 -c kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl.sha256 &&
-  python3.13 -m venv .venv &&
-  .venv/bin/python -m pip install --no-index --no-deps ./kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl
+python -m pip install "https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl#sha256=076d3834950aa96b3c7a3dd9f0cd79a1b367e177eb10b695671905f7e0bc2ce0"
 ```
 
-Save the example as `demo.py` and run `.venv/bin/python demo.py`. The Chinese guide covers [text, bytes, and batches](docs/usage.md#python-sdk) and [transaction management](docs/usage.md#python-transactions).
+Save this as `demo.py` and run `python demo.py`. It prints `Alice`.
 
 ```python
 import kopidb
@@ -47,66 +42,19 @@ import kopidb
 db = kopidb.LSM("my-data")
 db.put("name", "Alice")
 print(db.get("name"))  # Alice
+db.put("name", "Bob")
 db.remove("name")
-
-# A normal exit commits. An exception leaving the block triggers a rollback attempt.
-with db.begin_tran(kopidb.IsolationLevel.READ_COMMITTED) as tx:
-    tx.put("user:1", "Alice")
-    tx.put("user:2", "Bob")
 ```
+
+[Offline installation](docs/usage.md#python-offline) · [Text, bytes, and batches](docs/usage.md#python-data) · [Automatic commit and rollback](docs/usage.md#python-transactions) (Chinese)
 
 <a id="build-and-test"></a>
 <a id="download-and-use"></a>
+<a id="cpp-example"></a>
 
 ## 📦 C++ Quick Start
 
-The prebuilt C++ SDK targets **Apple Silicon Macs running macOS 18.0 or later**. Use a C++20 compiler and either Xmake or CMake.
-
-**1. Get the SDK.** Download the [C++ SDK v0.2.0 archive](https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-macos-arm64.tar.gz) and its [SHA-256 checksum](https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-macos-arm64.tar.gz.sha256). Verify and extract the archive in the download directory.
-
-```bash
-shasum -a 256 -c kopidb-0.2.0-macos-arm64.tar.gz.sha256 &&
-  tar -xzf kopidb-0.2.0-macos-arm64.tar.gz
-```
-
-Rename the extracted directory to `kopidb` and place it in your project's `third_party/` directory.
-
-```text
-your-project/
-├── main.cpp
-├── xmake.lua
-└── third_party/kopidb/
-    ├── include/
-    ├── lib/
-    ├── xmake.lua
-    └── KopiDBConfig.cmake
-```
-
-**2. Add the dependency.** Save the next section's example as `main.cpp`, and put this in your project's `xmake.lua`:
-
-```lua
-includes("third_party/kopidb")
-
-target("my_app")
-    set_kind("binary")
-    add_files("main.cpp")
-    add_deps("kopidb")
-```
-
-**3. Build and run your application.**
-
-```bash
-xmake
-xmake run my_app
-```
-
-Your program only needs to include `<lsm/engine.h>`. Keep the shared library available at runtime. Reconfigure and rebuild your application after moving the SDK.
-
-See the [CMake instructions](docs/usage.md#cmake) and the [packaging guide](docs/packaging.md) for details in Chinese.
-
-<a id="cpp-example"></a>
-
-## 💻 Minimal Example
+On **Apple Silicon (macOS 18.0+)**, download the [C++ SDK v0.2.0](https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-macos-arm64.tar.gz) and [verify and extract it](docs/usage.md#download-and-use). Rename the extracted directory to `kopidb` and create `main.cpp` next to it.
 
 ```cpp
 #include <lsm/engine.h>
@@ -114,29 +62,50 @@ See the [CMake instructions](docs/usage.md#cmake) and the [packaging guide](docs
 
 int main() {
   kopidb::LSM db("my-data");
-
-  // Basic CRUD: each operation can be called independently.
   db.put("name", "Alice");
   if (auto value = db.get("name")) {
-    std::cout << *value << '\n';
+    std::cout << *value << '\n';  // Alice
   }
   db.put("name", "Bob");
   db.remove("name");
-
-  // Explicit transaction: commit multiple changes together.
-  auto tx = db.begin_tran(kopidb::IsolationLevel::REPEATABLE_READ);
-  tx->put("user:1", "Alice");
-  tx->put("user:2", "Bob");
-  tx->commit();  // Check the return value in application code.
 }
 ```
 
-Data is stored in `my-data/` under the application's working directory. With `xmake run my_app`, look next to the executable. WiscKey is disabled by default. To customize settings, put [config.toml](config.toml) in the working directory.
+Run this in the directory containing `main.cpp` with Apple Clang. The SDK includes the prebuilt database library.
+
+```bash
+clang++ -std=c++20 main.cpp -Ikopidb/include/kopidb \
+  kopidb/lib/libkopidb.so -Wl,-rpath,@loader_path/kopidb/lib -o demo && ./demo
+```
+
+For an existing project, see [Xmake](docs/usage.md#xmake) or [CMake](docs/usage.md#cmake). Both examples store data in `my-data/` under the current directory. See [configuration](docs/usage.md#configuration) for custom settings.
 
 <a id="concurrency-and-transactions"></a>
 <a id="choosing-read-write-mode"></a>
 
-### 🧵 Transactions and threads
+## 🧵 Transactions and threads
+
+<details>
+<summary>Example · Write two keys in one transaction</summary>
+
+**Python** — Append this to `demo.py`. A normal exit commits. An exception leaving the block triggers a rollback attempt.
+
+```python
+with db.begin_tran(kopidb.IsolationLevel.READ_COMMITTED) as tx:
+    tx.put("user:1", "Alice")
+    tx.put("user:2", "Bob")
+```
+
+**C++** — Insert this before the closing brace of `main()`. Check the return value of `commit()` in application code.
+
+```cpp
+auto tx = db.begin_tran(kopidb::IsolationLevel::REPEATABLE_READ);
+tx->put("user:1", "Alice");
+tx->put("user:2", "Bob");
+tx->commit();
+```
+
+</details>
 
 Multiple threads can share a DB instance. One thread can have several active transactions. Use and finish each transaction on its creating thread. C++ callers must call `commit()` or `abort()`. Python callers can also use `with`.
 

@@ -7,6 +7,8 @@
 ## 🧭 目录
 
 - [🐍 Python 使用方法](#python-sdk)
+  - [📥 在线安装](#python-install) · [离线安装](#python-offline)
+  - [🔑 文本、字节与批量操作](#python-data)
   - [🧾 自动和手动管理事务](#python-transactions)
 - [📦 C++ 下载与接入](#download-and-use)
 - [🛠️ 使用 Xmake](#xmake)
@@ -22,9 +24,40 @@
 
 ## 🐍 Python 使用方法
 
-按[首页的安装步骤](../README.md#python-sdk)下载并校验 v0.2.0 wheel，随后在虚拟环境中安装。预编译包适用于 Apple Silicon Mac 和标准 arm64 CPython 3.13，最低系统版本为 macOS 18.0。
+v0.2.0 的预编译包已包含数据库引擎，适用于 Apple Silicon Mac（macOS 18.0 及以上）和标准 arm64 CPython 3.13。在线和离线安装任选一种。
 
 > [v0.1.0 的 wheel](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.1.0) 与发布的校验值不一致，请勿安装该附件。
+
+<a id="python-install"></a>
+
+### 📥 在线安装
+
+已有合适的虚拟环境时直接激活即可。首次使用可在项目目录运行以下命令。
+
+```bash
+python3.13 -m venv .venv
+source .venv/bin/activate
+```
+
+复制[首页的 pip 命令](../README.md#python-sdk)安装。链接末尾的 `#sha256=…` 让 pip 在安装前核对文件内容，请保留完整链接。安装后运行 `python demo.py` 验证示例。
+
+<a id="python-offline"></a>
+
+### 📦 离线安装
+
+将 [v0.2.0 wheel](https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl) 和 [SHA-256 文件](https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl.sha256) 拷贝到目标机器的同一目录。在该目录中执行以下命令，校验通过后会创建虚拟环境并从本地安装。
+
+```bash
+shasum -a 256 -c kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl.sha256 &&
+  python3.13 -m venv .venv &&
+  .venv/bin/python -m pip install --no-index --no-deps ./kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl
+```
+
+用 `.venv/bin/python demo.py` 运行[首页示例](../README.md#python-sdk)。
+
+<a id="python-data"></a>
+
+### 🔑 文本、字节与批量操作
 
 `put`、`get`、`remove` 和对应的批量方法都接受文本或字节。文本按 UTF-8 存储，因此 `"name"` 和 `b"name"` 是同一个 key。读取默认返回文本，读图片等任意字节时加 `as_bytes=True`。这也适用于事务和遍历。
 
@@ -87,11 +120,19 @@ assert db.get("name") == "小陈"
 
 ## 📦 C++ 下载与接入
 
-预编译 SDK 面向 **macOS arm64**。使用时需要支持 C++20 的编译器，以及 **Xmake 或 CMake，任选一种**。具体构建环境与库的最低系统版本见包内 `BUILD-INFO.txt`。
+预编译 SDK 面向 **Apple Silicon Mac（macOS 18.0 及以上）**，需要支持 C++20 的编译器。包内的 `BUILD-INFO.txt` 记录了构建环境和最低系统版本。
 
-从 [v0.2.0 发布页](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.2.0) 的 C++ 行下载 `kopidb-0.2.0-macos-arm64.tar.gz` 和同名的 `.sha256` 文件，按[首页步骤](../README.md#download-and-use)校验并解压。
+将 [C++ SDK v0.2.0](https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-macos-arm64.tar.gz) 和 [SHA-256 文件](https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-macos-arm64.tar.gz.sha256) 下载到同一目录，执行以下命令校验并解压。
 
-解压后，将文件夹命名为 `kopidb`，放入你自己项目的 `third_party/`：
+```bash
+shasum -a 256 -c kopidb-0.2.0-macos-arm64.tar.gz.sha256 &&
+  tar -xzf kopidb-0.2.0-macos-arm64.tar.gz
+```
+
+将解压出的目录改名为 `kopidb`，然后按使用场景选择位置。
+
+- **试跑示例**　将 `kopidb/` 和 `main.cpp` 放在同一目录，运行[首页的 Apple Clang 命令](../README.md#download-and-use)。运行时保留 `demo` 旁边的 `kopidb/` 目录，程序从其中加载动态库。
+- **接入项目**　将 `kopidb/` 放在项目的 `third_party/` 下，选择下方的 Xmake 或 CMake 配置。
 
 ```text
 你的项目/
