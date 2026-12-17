@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator
-from typing import Generic, Literal, TypeVar, overload
+from types import TracebackType
+from typing import Generic, Literal, Self, TypeVar, overload
 
 from . import core
 
@@ -57,14 +58,54 @@ class TranContext(_KeyValue[core.TranContext]):
     def __init__(self, db: LSM, isolation_level: core.IsolationLevel):
         self._db = db  # 事务使用期间，所属数据库也必须保持打开。
         self._raw = db._raw.begin_tran(isolation_level)
+        # 只记录当前是否由 with 负责结束事务。提交和回滚状态仍由引擎维护。
+        self._in_with = False
+
+    def __enter__(self) -> Self:
+        # 复用引擎只读查询中的创建线程检查，在运行块内代码前拒绝跨线程使用。
+        self._raw.get_isolation_level()
+        if self._in_with:
+            raise RuntimeError("this transaction is already managed by a with block")
+        # begin_tran() 已经创建了事务。进入 with 时继续使用同一个句柄和事务 ID。
+        self._in_with = True
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        self._in_with = False
+        if exc is None:
+            # 提交抛错时，WAL 中可能已有 COMMIT。让异常直接传给调用方，
+            # 避免在提交结果尚不明确时再追加一条回滚记录。
+            if not self.commit():
+                raise RuntimeError(
+                    "transaction commit failed: write conflict or transaction already finished"
+                )
+            return
+
+        # 只有代码块本身抛出异常才尝试回滚。回滚失败时补充诊断信息，
+        # 让 Python 继续抛出原始异常，保留出错位置。
+        try:
+            if not self.abort():
+                exc.add_note("KopiDB: automatic abort returned False")
+        except BaseException as error:
+            exc.add_note(f"KopiDB: automatic abort failed: {error!r}")
 
     def get_isolation_level(self) -> core.IsolationLevel:
         return self._raw.get_isolation_level()
 
     def commit(self) -> bool:
+        # 避免块内先提交成功，退出时又提交一次并向调用方误报失败。
+        if self._in_with:
+            raise RuntimeError("cannot call commit() inside a transaction's with block")
         return self._raw.commit()
 
     def abort(self) -> bool:
+        if self._in_with:
+            raise RuntimeError("cannot call abort() inside a transaction's with block")
         return self._raw.abort()
 
 
@@ -120,6 +161,10 @@ class LSM(_KeyValue[core.LSM]):
         return self._raw.end()
 
     def begin_tran(self, isolation_level: core.IsolationLevel) -> TranContext:
+        """创建事务。可手动结束，或用 with 在正常退出时提交、异常退出时回滚。
+
+        with 块内请勿手动提交或回滚同一笔事务。自动提交遇到写冲突时抛出 RuntimeError。
+        """
         return TranContext(self, isolation_level)
 
     def flush(self) -> None:

@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import kopidb
 
@@ -217,6 +218,111 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual(self.db.get(b"k", as_bytes=True), b"new")
         self.assertIsNone(self.db.get(b"other", as_bytes=True))
 
+    def test_with_commits_the_original_transaction_and_survives_reopen(self):
+        # 进入 with 前暂存的修改和块内的修改应由同一笔事务一起提交。
+        level = kopidb.IsolationLevel.READ_COMMITTED
+        tx = self.db.begin_tran(level)
+        tx.put("before", "pending")
+        with tx as current:
+            self.assertIs(current, tx)
+            self.assertEqual(current.get("before"), "pending")
+            current.put("inside", b"\xff\x00")
+            self.assertIsNone(self.db.get("before"))
+        self.assertEqual(self.db.get("before"), "pending")
+        self.assertEqual(self.db.get("inside", as_bytes=True), b"\xff\x00")
+        del tx, current
+        self.reopen()
+        self.assertEqual(self.db.get("before"), "pending")
+        self.assertEqual(self.db.get("inside", as_bytes=True), b"\xff\x00")
+
+    def test_with_aborts_on_body_error_and_preserves_the_exception(self):
+        # 读未提交已直接写入，另两种级别仍在暂存。三者回滚后都应只读到旧值。
+        levels = kopidb.IsolationLevel
+        self.db.put("key", "original")
+        for level in (levels.READ_UNCOMMITTED, levels.READ_COMMITTED, levels.REPEATABLE_READ):
+            with self.subTest(level=level):
+                problem = ValueError("invalid input")
+                with self.assertRaises(ValueError) as raised:
+                    with self.db.begin_tran(level) as tx:
+                        tx.remove("key")
+                        tx.put("fresh", "pending")
+                        raise problem
+                self.assertIs(raised.exception, problem)
+                self.assertEqual(self.db.get("key"), "original")
+                self.assertIsNone(self.db.get("fresh"))
+                del tx
+                self.reopen()
+                self.assertEqual(self.db.get("key"), "original")
+                self.assertIsNone(self.db.get("fresh"))
+
+    def test_with_reports_write_conflict_without_partial_commit(self):
+        # 新事务先提交同一个 key。外层自动提交必须明确报错，不能悄悄丢掉整笔写入。
+        level = kopidb.IsolationLevel.READ_COMMITTED
+        with self.assertRaisesRegex(RuntimeError, "write conflict"):
+            with self.db.begin_tran(level) as older:
+                older.put("key", "old")
+                older.put("other", "pending")
+                with self.db.begin_tran(level) as newer:
+                    newer.put("key", "new")
+        self.assertEqual(self.db.get("key"), "new")
+        self.assertIsNone(self.db.get("other"))
+
+    def test_with_rejects_manual_end_before_it_can_persist_changes(self):
+        # 块内手动提交若先成功，退出时就可能报错却已写入数据。错误应发生在写入前。
+        for method in ("commit", "abort"):
+            with self.subTest(method=method):
+                with self.assertRaisesRegex(RuntimeError, method):
+                    with self.db.begin_tran(kopidb.IsolationLevel.READ_COMMITTED) as tx:
+                        tx.put("key", "pending")
+                        getattr(tx, method)()
+                self.assertIsNone(self.db.get("key"))
+                self.db.clear()  # 自动回滚已经结束事务，没有残留活跃项。
+
+    def test_with_rejects_reentering_the_same_handle(self):
+        # 同一笔事务只有外层负责提交。内层未进入，不能提前结束外层。
+        with self.db.begin_tran(kopidb.IsolationLevel.READ_COMMITTED) as tx:
+            tx.put("key", "pending")
+            with self.assertRaisesRegex(RuntimeError, "already managed"):
+                with tx:
+                    self.fail("unexpected second entry")
+            self.assertIsNone(self.db.get("key"))
+        self.assertEqual(self.db.get("key"), "pending")
+
+    def test_with_propagates_commit_error_without_aborting(self):
+        # 模拟提交阶段抛错，检查 Python 封装不会随后再发出回滚请求。
+        tx = self.db.begin_tran(kopidb.IsolationLevel.REPEATABLE_READ)
+        failure = RuntimeError("WAL error")
+        with (
+            patch.object(tx, "commit", side_effect=failure) as commit,
+            patch.object(tx, "abort") as abort,
+        ):
+            with self.assertRaises(RuntimeError) as raised:
+                with tx:
+                    tx.put("key", "value")
+            self.assertIs(raised.exception, failure)
+            commit.assert_called_once_with()
+            abort.assert_not_called()
+        # 模拟方法没有真正进入引擎，清理仍活跃的测试事务。
+        self.assertTrue(tx.abort())
+
+    def test_with_keeps_body_error_when_abort_fails(self):
+        # 回滚失败也要看得到原业务异常，并能从附注区分两种失败方式。
+        def fail_abort():
+            raise RuntimeError("WAL error")
+
+        for failure, detail in ((fail_abort, "WAL error"), (None, "False")):
+            with self.subTest(detail=detail):
+                tx = self.db.begin_tran(kopidb.IsolationLevel.READ_COMMITTED)
+                problem = ValueError("invalid input")
+                with patch.object(tx, "abort", side_effect=failure, return_value=False) as abort:
+                    with self.assertRaises(ValueError) as raised:
+                        with tx:
+                            raise problem
+                    abort.assert_called_once_with()
+                self.assertIs(raised.exception, problem)
+                self.assertIn(detail, " ".join(problem.__notes__))
+                self.assertTrue(tx.abort())
+
     def test_transaction_input_errors_leave_transaction_usable(self):
         tx = self.db.begin_tran(kopidb.IsolationLevel.REPEATABLE_READ)
         tx.put(b"valid", b"\x00")
@@ -287,11 +393,16 @@ class DatabaseTest(unittest.TestCase):
 
         tx = self.db.begin_tran(kopidb.IsolationLevel.REPEATABLE_READ)
         tx.put("key", "pending")
+
+        def enter_on_other_thread():
+            with tx:
+                self.fail("foreign thread entered the transaction")
+
         with ThreadPoolExecutor(max_workers=1) as worker:
             for method, args in [
                 (tx.get, ("key",)), (tx.put, ("key", "unexpected")),
                 (tx.remove, ("key",)), (tx.get_isolation_level, ()),
-                (tx.commit, ()), (tx.abort, ()),
+                (tx.commit, ()), (tx.abort, ()), (enter_on_other_thread, ()),
             ]:
                 with self.subTest(operation=method.__name__):
                     with self.assertRaises(RuntimeError):

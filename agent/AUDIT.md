@@ -1,6 +1,6 @@
 # KopiDB 全局问题账本
 
-最后更新于 2026-12-17。[A25](#a25) 已复现调用方改写事务 ID 后的登记错位，纳入 SDK v0.2.0 事务封装工作。
+最后更新于 2026-12-17。[A25](#a25) 已通过 C++ 访问控制阻止外部直接改写事务 ID。
 
 2026-11-19 阶段记录。A1～A5、A9 已解决，A10 已在当前版本数据范围解决，A11 已完成优化及回归验证。当前 Lab 5.5 适用的 497 项测试均已完成；A6 已完成写入口保护及回归，A8 已完成临时SST发布及重启验收；C++交付的A17安装目录问题已完成修复验收，A7 已完成保存失败保护及重试／重启验收，不能据此宣称全库无缺陷。新增 A12 为既有 Python SDK 的 macOS 动态库定位问题，已在 macOS arm64 / CPython 3.13 wheel 上验证解决。验收与性能数据见相应条目，项目状态见 [STATE.md](STATE.md)。
 
@@ -44,7 +44,7 @@ Lab 明确要求读已提交避免读到未提交数据，并允许本节跳过 
 | [A22](#a22) | 已排除（现有契约） | — | 两次绝对值写入按版本取值，业务增量需另行协调 | 无需修复 | — |
 | [A23](#a23) | 已排除（现有契约） | — | 读未提交查询取最大可见版本，较晚执行的低版本写入仍排在其后 | 无需修复 | — |
 | [A24](#a24) | 已解决（测试预期差异） | P2 | Python 写冲突测试因同线程第二笔事务被拒绝而提前退出 | 放开同线程多笔事务，保留 Python 写冲突断言 | 随阶段② |
-| [A25](#a25) | 处理中（接口改进） | SDK v0.2.0 | C++ 调用方能改写事务 ID，回滚后原 ID 仍留在活跃表 | 封装八个成员，迁移 Engine 和测试 | 随阶段③ |
+| [A25](#a25) | 已解决（接口改进） | SDK v0.2.0 | C++ 调用方能改写事务 ID，回滚后原 ID 仍留在活跃表 | 封装八个成员，迁移 Engine 和测试 | 随阶段③ |
 
 A1～A4 为已确认缺陷，确认日期为 2026-10-30。用户已确认按 A1 → A2 → A3 → A4 → 整体验收推进。A5 是接口约束改进建议，已确认随目录 5.2.3 的公开入口初始化整合处理，不计为第五项已确认缺陷，已于 2026-11-08 纳入 [PLAN](PLAN.md) 的阶段⑤，当前实现进度见 A5 条目。每进入一个新修复问题，先在聊天中写 issue 草稿供用户手动发布，再逐函数推进；没有自动创建远程 issue。具体执行与验收标准维护在 PLAN。
 
@@ -577,6 +577,8 @@ A19 验收结果（2026-11-19）：改为固定四段边界，3份真实SST×4se
 
 ### A25 直接改写事务 ID 会使回滚登记与活跃表错位
 
-2026-12-17 接口改进，已纳入 [SDK v0.2.0 阶段③](PLAN.md)。在 `fb2b2f0` 用两个全新临时目录做单线程对照。读已提交事务 ID 为 1，正常回滚后清库成功。仅增加一行 `tx->tranc_id_ = 99;`，回滚仍返回 true，但清库抛出 `TranManager::stop_wal: active transactions must finish first`。触发条件是调用方绕过事务方法直接修改[公开字段](https://github.com/QinWenYan1/KopiDB/blob/fb2b2f05de5447d3b702becf59d91c4b6f995b26/include/lsm/transaction.h#L79-L88)。
+2026-12-17 在 `fb2b2f0` 用两个全新临时目录做单线程对照。读已提交事务 ID 为 1，正常回滚后清库成功。仅增加一行 `tx->tranc_id_ = 99;`，回滚仍返回 true，但清库抛出 `TranManager::stop_wal: active transactions must finish first`。触发条件是调用方绕过事务方法直接修改[公开字段](https://github.com/QinWenYan1/KopiDB/blob/fb2b2f05de5447d3b702becf59d91c4b6f995b26/include/lsm/transaction.h#L79-L88)。
 
-创建时[按原 ID 登记](https://github.com/QinWenYan1/KopiDB/blob/fb2b2f05de5447d3b702becf59d91c4b6f995b26/src/lsm/transation.cpp#L1273-L1284)。回滚向管理器传入被改写的 ID，[按该 ID 移除活跃项](https://github.com/QinWenYan1/KopiDB/blob/fb2b2f05de5447d3b702becf59d91c4b6f995b26/src/lsm/transation.cpp#L1146-L1153)时原记录仍存在。保留清库保护，改由 C++ 访问控制在编译时拒绝直接修改。测试调用方已迁移，仓库头文件及最终验证待完成。
+创建时[按原 ID 登记](https://github.com/QinWenYan1/KopiDB/blob/fb2b2f05de5447d3b702becf59d91c4b6f995b26/src/lsm/transation.cpp#L1273-L1284)。回滚向管理器传入被改写的 ID，[按该 ID 移除活跃项](https://github.com/QinWenYan1/KopiDB/blob/fb2b2f05de5447d3b702becf59d91c4b6f995b26/src/lsm/transation.cpp#L1146-L1153)时原记录仍存在。
+
+2026-12-17 已解决。提交 `8246f33` 中的八个字段均已私有化。外部程序包含 `<lsm/engine.h>` 后直接给 `tranc_id_` 赋值会得到私有成员编译错误，两个公开查询接口仍可用。正式源码的 LSM、WAL、Compact、WiscKey 常规测试合计 419/419 通过，覆盖同一事务的句柄副本、独立 ID 和跨线程拒绝。清库保护逻辑未变。

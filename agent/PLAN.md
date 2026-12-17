@@ -14,8 +14,8 @@
 | --- | --- | --- | --- |
 | ① 统一隔离级别 | 修改 `IsolationLevel`、事务调用点和 Python 绑定，两端使用相同的三个名称。 | 编号 0、1、2 与读取行为保持一致，旧别名不可用，无效编号仍在分配 ID 前拒绝。 | 已完成 |
 | ② 简化提交入口 | 公开 `commit()`，将恢复测试开关移到私有 `commit_impl()`。 | 普通用户不能传测试参数。原有写冲突、重启恢复及读未提交的完成标记测试通过。 | 已完成 |
-| ③ 封装事务状态 | 新增 `get_tranc_id()`，迁移 `LSM::begin_tran()` 和测试后，将八个成员设为私有。 | 用户可查询 ID 和隔离级别，无法直接改写内部状态。创建线程检查及白盒测试保留。 | 进行中 |
-| ④ Python 自动结束事务 | 在 `api.py` 添加 `__enter__()` 和 `__exit__()`，保留手动用法。 | 正常退出提交，业务异常触发回滚，写冲突可见，提交异常不会触发二次结束。 | 待开始 |
+| ③ 封装事务状态 | 新增 `get_tranc_id()`，迁移 `LSM::begin_tran()` 和测试后，将八个成员设为私有。 | 用户可查询 ID 和隔离级别，无法直接改写内部状态。创建线程检查及白盒测试保留。 | 已完成 |
+| ④ Python 自动结束事务 | 在 `api.py` 添加 `__enter__()` 和 `__exit__()`，保留手动用法。 | 正常退出提交，业务异常触发回滚，写冲突可见，提交异常不会触发二次结束。 | 已完成 |
 | ⑤ 回归与升级说明 | 对齐版本配置，重建并回归两端，同步双语首页和接入文档。 | 常规回归通过，示例与真实 API 一致，旧调用方能找到迁移办法。 | 待开始 |
 | ⑥ 构建与独立安装 | 用现有脚本生成 C++ 压缩包和 Python wheel，分别在仓库外接入。 | 两端均能独立运行、提交、回滚和重开。加载的库来自受测包。 | 待开始 |
 | ⑦ 联合发布 | 为两个包生成校验文件，准备双语发布说明，由用户发布 `v0.2.0`。 | 同一标签指向对应源码，四个附件可下载，下载文件通过校验及示例复核。 | 待开始 |
@@ -35,14 +35,14 @@
 - [x] **1.7** [TranContext::abort()](../src/lsm/transation.cpp#L569-L573) 更新读未提交判断，保留回滚行为。
 - [x] **1.8** [TranManager::new_tranc()](../src/lsm/transation.cpp#L1237-L1242) 更新合法级别检查，保持检查顺序。
 - [x] **1.9** [bind_IsolationLevel()](../sdk/kopidb_pybind.cpp#L66) 直接绑定新枚举，同步 [Python 类型声明](../sdk/kopidb/kopidb/core/__init__.pyi#L5)，删除两处旧别名。
-- [x] **1.10** 迁移 [LSM](../test/test_lsm.cpp)、[WAL](../test/test_wal.cpp)、[Compact](../test/test_compact.cpp)、[WiscKey](../test/test_wisckey.cpp) 及 [Python 枚举用例](../sdk/test_sdk.py#L244)。重建后验证三种级别可创建和查询，旧名不可用，旧编号 3 仍被拒绝。
+- [x] **1.10** 迁移 [LSM](../test/test_lsm.cpp)、[WAL](../test/test_wal.cpp)、[Compact](../test/test_compact.cpp)、[WiscKey](../test/test_wisckey.cpp) 及 [Python 枚举用例](../sdk/test_sdk.py#L350)。重建后验证三种级别可创建和查询，旧名不可用，旧编号 3 仍被拒绝。
 
 ### ② 简化提交入口
 
 - [x] **2.1** 新增私有 [TranContext::commit_impl(bool test_fail)](../src/lsm/transation.cpp#L349)，承接原提交实现。保留线程检查、冲突判断、写日志和结束登记。仅测试开关开启且事务采用暂存写时，才跳过数据应用与完成标记。
-- [x] **2.2** 将[公开声明](../include/lsm/transaction.h#L73)改为 `bool commit()`，[实现](../src/lsm/transation.cpp#L339)只调用 `commit_impl(false)`。与 2.1 一并接通。复核 [bind_TranContext()](../sdk/kopidb_pybind.cpp#L48) 已使用无参入口。
-- [x] **2.3** 在 [TranContext](../include/lsm/transaction.h#L51) 声明测试友元。测试目录已添加 [TranContextTestAccess::commit_for_recovery_test()](../test/transaction_test_access.h#L12)，[LSM 的 8 处](../test/test_lsm.cpp#L4313)和 [WAL 的 4 处](../test/test_wal.cpp#L1919)调用已迁移。
-- [x] **2.4** 验证外部调用只支持无参提交。覆盖正常提交、重复结束、写冲突、缺失组件、日志失败、暂存数据重启恢复和读未提交正常完成。沿用 [Python 参数检查](../sdk/test_sdk.py#L237)。
+- [x] **2.2** 将[公开声明](../include/lsm/transaction.h#L72)改为 `bool commit()`，[实现](../src/lsm/transation.cpp#L339)只调用 `commit_impl(false)`。与 2.1 一并接通。复核 [bind_TranContext()](../sdk/kopidb_pybind.cpp#L48) 已使用无参入口。
+- [x] **2.3** 在 [TranContext](../include/lsm/transaction.h#L50) 声明测试友元。测试目录已添加 [TranContextTestAccess::commit_for_recovery_test()](../test/transaction_test_access.h#L12)，[LSM 的 8 处](../test/test_lsm.cpp#L4353)和 [WAL 的 4 处](../test/test_wal.cpp#L1921)调用已迁移。
+- [x] **2.4** 验证外部调用只支持无参提交。覆盖正常提交、重复结束、写冲突、缺失组件、日志失败、暂存数据重启恢复和读未提交正常完成。沿用 [Python 参数检查](../sdk/test_sdk.py#L343-L346)。
 
 ### ③ 封装事务状态
 
@@ -51,14 +51,14 @@
 - [x] **3.1** 新增 C++ [uint64_t get_tranc_id() const](../include/lsm/transaction.h#L77)，[实现](../src/lsm/transation.cpp#L653-L660)沿用[创建线程检查](../src/lsm/transation.cpp#L249)，只返回本次事务的 ID。
 - [x] **3.2** [LSM::begin_tran()](../src/lsm/engine.cpp#L1504-L1511) 用新接口读取日志所需的 ID，仍由管理器创建事务。
 - [x] **3.3** 迁移阶段①的四个 C++ 测试文件。优先使用两个只读接口，确需观察内部状态或构造结束状态的用例复用[测试辅助类](../test/transaction_test_access.h#L16-L43)。保留 [SearchItem](../test/test_lsm.cpp#L163-L166) 的同名字段，跨线程用例在[创建线程](../test/transaction_test_thread.h)执行合法调用。
-- [ ] **3.4** 将 [TranContext 的第二段 public](../include/lsm/transaction.h#L79) 改为私有，保留成员顺序。覆盖 `engine_`、`tranManager_`、`tranc_id_`、`operations`、`temp_map_`、`isCommited`、`isAborted` 和 `isolation_level_`。
-- [ ] **3.5** 检查外部程序无法直接访问八个字段。验证两个事务 ID 独立、同一事务的句柄副本读到相同 ID、其他线程调用被拒绝，迁移后的测试保留原断言含义。
+- [x] **3.4** 将 [TranContext 的八个字段](../include/lsm/transaction.h#L79-L93) 改为私有，保留成员顺序。覆盖 `engine_`、`tranManager_`、`tranc_id_`、`operations`、`temp_map_`、`isCommited`、`isAborted` 和 `isolation_level_`。
+- [x] **3.5** 检查外部程序无法直接访问八个字段。验证两个事务 ID 独立、同一事务的句柄副本读到相同 ID、其他线程调用被拒绝，迁移后的测试保留原断言含义。
 
 ### ④ Python 自动结束事务
 
-- [ ] **4.1** 在 [Python TranContext](../sdk/kopidb/kopidb/api.py#L56) 新增 `__enter__()`，返回 [begin_tran()](../sdk/kopidb/kopidb/api.py#L122) 已创建的事务，不再申请第二个 ID。
-- [ ] **4.2** 新增 `__exit__()`。正常离开时调用一次 `commit()`，返回 `False` 时明确报错。提交抛出的异常直接传播，不追加回滚。业务异常离开时尝试 `abort()`，保留原异常，回滚失败也要可追查。
-- [ ] **4.3** 在 [sdk/test_sdk.py](../sdk/test_sdk.py#L193) 验证自动提交、业务异常回滚、真实同键写冲突、提交或回滚异常及重开结果。继续验证[手动提交冲突返回 False](../sdk/test_sdk.py#L208)，区分手动和自动两种结束方式。
+- [x] **4.1** [__enter__()](../sdk/kopidb/kopidb/api.py#L64-L71) 检查线程归属，返回 [begin_tran()](../sdk/kopidb/kopidb/api.py#L163) 已创建的事务，不再申请第二个 ID。
+- [x] **4.2** [__exit__()](../sdk/kopidb/kopidb/api.py#L73-L95) 正常离开时调用一次 `commit()`，返回 `False` 时明确报错。提交抛出的异常直接传播，不追加回滚。业务异常离开时尝试 `abort()`，保留原异常并附注回滚失败原因。
+- [x] **4.3** 在 [sdk/test_sdk.py](../sdk/test_sdk.py#L221-L324) 验证自动提交、业务异常回滚、真实同键写冲突、提交或回滚异常及重开结果。继续验证[手动提交冲突返回 False](../sdk/test_sdk.py#L209)，区分手动和自动两种结束方式。
 
 ### ⑤ 回归与升级说明
 
@@ -86,11 +86,17 @@
 
 ## 执行记录
 
+2026-12-17 阶段④已验收。在 `8246f33` 重建的原生扩展上加载当前 Python 封装，独立临时目录运行 `python3.13 -B -s test_sdk.py -v`，25/25 通过。新增 7 个用例，覆盖正常提交、三种隔离级别的业务异常回滚、重开、真实同键写冲突及重复结束保护。提交和回滚本身出错的分支用模拟方法验证，真实写冲突使用引擎。既有跨线程用例补测进入 `with` 前的拒绝。首次模拟回滚失败时测试异常持有句柄过久，修正测试后退出无文件错误。
+
+同一事务的手动结束和自动结束必须分开。试验发现块内手动提交成功后，退出时第二次提交返回 False，导致调用方看到失败但数据已写入。现在由 `with` 管理时会在进入引擎前拒绝该句柄的手动提交、手动回滚及重复进入。不同事务仍可嵌套使用。
+
+2026-12-17 步骤 3.4、3.5 已验收。提交 `8246f33` 的八个字段均为私有。以外部 C++ 程序执行 `clang++ -std=c++20 -Iinclude -fsyntax-only`，两个查询方法签名正确，八个字段均不可直接访问，A25 的 ID 赋值语句因私有成员编译失败。按阶段①方式重新构建并测试，LSM 194/194、WAL 148/148、Compact 10/10、WiscKey 67/67 共 419/419 通过，沿用四项大型或基准用例排除清单，另有 5 项禁用。原 Python 测试 18/18 通过。
+
 2026-12-17 步骤 3.2、3.3 已验收。核对 `fb2b2f0` 的 `LSM::begin_tran()` 并在格式化后的 `f7c47cd` 工作区迁移四个测试文件中 378 处事务字段访问。147 处事务 ID 和 3 处隔离级别改用公开方法，其余通过测试辅助类处理。核对迁移前后每个用例的断言宏及顺序一致。
 
-按阶段①的独立目录构建和筛选方式，当前工作区的 LSM 194/194、WAL 148/148、Compact 10/10、WiscKey 67/67 通过。另在临时副本中仅将八个字段前的 `public:` 改为 `private:`，同一批 419 项也通过。用 `clang++ -std=c++20 -fsyntax-only` 对照，外部可直接读取的字段从 8 个降为 0 个，两个查询方法仍可用。此副本只做预验证，3.4、3.5 等待仓库中的正式修改。
+按阶段①的独立目录构建和筛选方式，迁移后四个模块 419/419 通过。另在临时副本中仅将八个字段前的 `public:` 改为 `private:`，同一批 419 项也通过。正式验证见步骤 3.4、3.5。
 
-2026-12-17 步骤 3.1 已验收。复核 `0253de4` 的事务 ID 查询，新增[同一事务的句柄与不同事务的 ID](../test/test_lsm.cpp#L2621)和[跨线程拒绝后仍可正常提交](../test/test_lsm.cpp#L2636)两项测试，含只读上下文按值返回 `uint64_t` 的编译检查。按阶段①方式从工作区重建引擎与 `test_lsm`，独立目录执行 `test_lsm --gtest_filter=-LSMTest.BigPersistence:LSMTest.BigPersistence2` 对应的常规用例，194/194 通过，未运行这两项大型持久化测试。临时目录已清理。
+2026-12-17 步骤 3.1 已验收。复核 `0253de4` 的事务 ID 查询，新增[同一事务的句柄与不同事务的 ID](../test/test_lsm.cpp#L2622)和[跨线程拒绝后仍可正常提交](../test/test_lsm.cpp#L2637)两项测试，含只读上下文按值返回 `uint64_t` 的编译检查。按阶段①方式从工作区重建引擎与 `test_lsm`，独立目录执行 `test_lsm --gtest_filter=-LSMTest.BigPersistence:LSMTest.BigPersistence2` 对应的常规用例，194/194 通过，未运行这两项大型持久化测试。临时目录已清理。
 
 2026-12-17 步骤 2.3、2.4 已验收。直接从仓库提交 `106129f` 重建 24 个引擎源文件、两个 C++ 测试程序和 CPython 3.13 扩展。使用 `clang++ -std=c++20 -Iinclude -fsyntax-only` 检查包含 `lsm/engine.h` 的外部调用方，确认 `commit()` 返回布尔值，`commit(true)`、`commit(false)` 和直接调用 `commit_impl(true)` 均不可用。
 
@@ -100,7 +106,7 @@
 
 2026-12-16 步骤 2.3、2.4 预验证。仅在临时源码副本中增加测试友元声明，常规用例 LSM 192/192、WAL 148/148、Python 18/18 通过。仓库源码的正式验收见 12 月 17 日记录。
 
-2026-12-16 阶段①已验收。步骤 1.8 复核 `65bb5e9`，非法编号仍在加锁和分配 ID 前拒绝。步骤 1.9、1.10 同步绑定、类型声明和四个测试文件的 212 处引用。新增 [C++ 编号用例](../test/test_lsm.cpp#L2817)，保留[非法编号不消耗 ID](../test/test_lsm.cpp#L2832)的断言。用新扩展检查 Python 枚举成员与类型声明逐项一致，旧别名及实验级别均未导出。
+2026-12-16 阶段①已验收。步骤 1.8 复核 `65bb5e9`，非法编号仍在加锁和分配 ID 前拒绝。步骤 1.9、1.10 同步绑定、类型声明和四个测试文件的 212 处引用。新增 [C++ 编号用例](../test/test_lsm.cpp#L2853)，保留[非法编号不消耗 ID](../test/test_lsm.cpp#L2868)的断言。用新扩展检查 Python 枚举成员与类型声明逐项一致，旧别名及实验级别均未导出。
 
 在 macOS arm64 独立临时目录使用 Apple Clang（`-std=c++20 -O1 -DLSM_DEBUG -fPIC`）重建 24 个引擎源文件、四个测试程序和 CPython 3.13 扩展。各模块单独复制 `config.toml`，以绝对路径运行，按 GoogleTest JSON 统计。LSM 192/192、WAL 148/148、Compact 10/10、WiscKey 67/67，合计 417/417。沿用[默认排除清单](../test_coverage.sh#L59-L64)，未执行 4 项大型或基准用例及 5 项禁用用例。用临时包执行 `python3.13 test_sdk.py -v`，18/18 通过。全库回归和正式包安装验证分别安排在阶段⑤、⑥。
 
