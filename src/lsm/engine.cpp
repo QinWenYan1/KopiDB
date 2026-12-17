@@ -1498,14 +1498,14 @@ LSM::lsm_iters_monotony_predicate(
   return engine->lsm_iters_monotony_predicate(tranc_id, predicate);
 }
 
-// 开启一个事务
+// 开启一笔新的事务。
+// 事务 ID 的分配、上下文创建和活跃事务登记由 TranManager 统一负责。
 std::shared_ptr<TranContext>
 LSM::begin_tran(const IsolationLevel &isolation_level) {
   auto tranc_context = tran_manager_->new_tranc(isolation_level);
 
-  spdlog::info("LSM--"
-               "lsm_iters_monotony_predicate: Starting query for tranc_id={}",
-               tranc_context->tranc_id_);
+  spdlog::info("LSM--begin_tran(): Started transaction with tranc_id={}",
+               tranc_context->get_tranc_id());
 
   return tranc_context;
 }
