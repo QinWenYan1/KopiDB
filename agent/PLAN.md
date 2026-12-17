@@ -90,9 +90,9 @@
 
 **交给维护者发布**
 
-1. 在 [GitHub 新建 Release](https://github.com/QinWenYan1/KopiDB/releases/new)，新标签 `v0.2.0` 建议指向[受测提交 23f837b](https://github.com/QinWenYan1/KopiDB/commit/23f837b4124fd3c1c0b40621298d3cb63d473551)。此次核对时尚无同名标签或公开发布。
-2. 中文标题可用「KopiDB v0.2.0 · C++ 与 Python SDK 联合发布（macOS arm64）」，英文标题可用「KopiDB v0.2.0 — C++ and Python SDKs for macOS arm64」。正文复制本机 `dist/RELEASE_NOTES-v0.2.0.md` 的 Markdown 源文。对照 C++ v0.0.1 头文件及 Python v0.1.0 绑定核对了迁移说明。
-3. 只上传本机 `dist/v0.2.0/` 中下表两个包及各自的同名 `.sha256`，共四个文件。发布说明留在上一级目录。确认文件名和摘要对应后发布。操作详见[联合发布流程](../docs/packaging.md#github-release)。
+1. 继续编辑 [GitHub Releases](https://github.com/QinWenYan1/KopiDB/releases) 中已有的 `v0.2.0` 草稿。目标为 `main`，核对时的 `21ca1cf` 与[受测提交 23f837b](https://github.com/QinWenYan1/KopiDB/commit/23f837b4124fd3c1c0b40621298d3cb63d473551) 仅协作文档有差异。
+2. 标题为「KopiDB v0.2.0 — C++ and Python SDKs for macOS arm64」。复制本机 `dist/RELEASE_NOTES-v0.2.0.md` 替换草稿正文。新版在顶部按 SDK 分行提供安装包和校验文件直链，其余正文与草稿一致。
+3. 2026-12-18 核对草稿的四个附件，GitHub 记录的文件名和 SHA-256 均与本地一致，无需重新上传。表格使用正式标签路径，待发布后逐一验证下载。操作详见[联合发布流程](../docs/packaging.md#github-release)。
 4. 发布后按 7.3 从 GitHub 下载到新目录复核，再更新双语首页。旧版 Python 停用提示见 [A26](AUDIT.md#a26)。
 
 **发布前复核**　发布说明中的两组命令通过 Bash 和 Zsh 语法检查。在独立临时目录用 Zsh 执行，Python 离线安装成功并运行 `with` 示例，C++ 解压后按包内说明用 CMake 编译运行并输出 `Alice`。用内容不符的测试副本核对两条命令均在校验失败时停止。以上使用本地文件，发布后下载验证仍待执行。
