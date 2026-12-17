@@ -46,10 +46,10 @@
 
 ### ③ 封装事务状态
 
-- [ ] **3.1** 在 [get_isolation_level()](../include/lsm/transaction.h#L75) 旁新增 C++ `uint64_t get_tranc_id() const`，在[对应定义](../src/lsm/transation.cpp#L650-L654)之后实现，沿用[创建线程检查](../src/lsm/transation.cpp#L250)，只返回本次事务的 ID。
+- [x] **3.1** 新增 C++ [uint64_t get_tranc_id() const](../include/lsm/transaction.h#L78)，[实现](../src/lsm/transation.cpp#L656-L663)沿用[创建线程检查](../src/lsm/transation.cpp#L250)，只返回本次事务的 ID。
 - [ ] **3.2** [LSM::begin_tran()](../src/lsm/engine.cpp#L1503) 用新接口读取日志所需的 ID，仍由管理器创建事务。
 - [ ] **3.3** 迁移阶段①的四个 C++ 测试文件。优先使用两个只读接口，确需观察内部状态或构造结束状态的用例复用 2.3 的辅助类。区分 [SearchItem](../test/test_lsm.cpp#L162-L165) 等同名字段，跨线程用例在[创建线程](../test/transaction_test_thread.h)执行合法调用。
-- [ ] **3.4** 将 [TranContext 的第二段 public](../include/lsm/transaction.h#L77) 改为私有，保留成员顺序。覆盖 `engine_`、`tranManager_`、`tranc_id_`、`operations`、`temp_map_`、`isCommited`、`isAborted` 和 `isolation_level_`。
+- [ ] **3.4** 将 [TranContext 的第二段 public](../include/lsm/transaction.h#L80) 改为私有，保留成员顺序。覆盖 `engine_`、`tranManager_`、`tranc_id_`、`operations`、`temp_map_`、`isCommited`、`isAborted` 和 `isolation_level_`。
 - [ ] **3.5** 检查外部程序无法直接访问八个字段。验证两个事务 ID 独立、同一事务的句柄副本读到相同 ID、其他线程调用被拒绝，迁移后的测试保留原断言含义。
 
 ### ④ Python 自动结束事务
@@ -83,6 +83,8 @@
 <!-- /plan-progress -->
 
 ## 执行记录
+
+2026-12-17 步骤 3.1 已验收。复核 `0253de4` 的事务 ID 查询，新增[同一事务的句柄与不同事务的 ID](../test/test_lsm.cpp#L2621)和[跨线程拒绝后仍可正常提交](../test/test_lsm.cpp#L2636)两项测试，含只读上下文按值返回 `uint64_t` 的编译检查。按阶段①方式从工作区重建引擎与 `test_lsm`，独立目录执行 `test_lsm --gtest_filter=-LSMTest.BigPersistence:LSMTest.BigPersistence2` 对应的常规用例，194/194 通过，未运行这两项大型持久化测试。临时目录已清理。
 
 2026-12-17 步骤 2.3、2.4 已验收。直接从仓库提交 `106129f` 重建 24 个引擎源文件、两个 C++ 测试程序和 CPython 3.13 扩展。使用 `clang++ -std=c++20 -Iinclude -fsyntax-only` 检查包含 `lsm/engine.h` 的外部调用方，确认 `commit()` 返回布尔值，`commit(true)`、`commit(false)` 和直接调用 `commit_impl(true)` 均不可用。
 

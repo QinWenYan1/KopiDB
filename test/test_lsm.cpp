@@ -2617,6 +2617,34 @@ TEST_F(LSMTest, TranContextGetIsolationLevelRejectsOtherThread) {
   EXPECT_TRUE(tx->abort());
 }
 
+// 同一笔事务的句柄共享 ID。开启第二笔事务后，第一笔的 ID 仍保持不变。
+TEST_F(LSMTest, TranContextIdBelongsToTransaction) {
+  LSM db(test_dir);
+  auto first = db.begin_tran(IsolationLevel::READ_COMMITTED);
+  const TranContext &view = *first;
+  static_assert(std::is_same_v<decltype(view.get_tranc_id()), uint64_t>);
+  const auto id = view.get_tranc_id();
+  auto alias = first;
+  auto second = db.begin_tran(IsolationLevel::REPEATABLE_READ);
+  EXPECT_NE(second->get_tranc_id(), id);
+  EXPECT_EQ(alias->get_tranc_id(), id);
+  EXPECT_TRUE(second->abort());
+  EXPECT_TRUE(first->abort());
+}
+
+// 外线程不能通过复制句柄读取事务 ID。拒绝后，创建线程仍能使用原事务。
+TEST_F(LSMTest, TranContextGetTrancIdRejectsOtherThread) {
+  LSM db(test_dir);
+  auto tx = db.begin_tran(IsolationLevel::READ_COMMITTED);
+  const auto id = tx->get_tranc_id();
+  auto foreign_id = std::async(std::launch::async, [tx] {
+    return tx->get_tranc_id();
+  });
+  EXPECT_THROW(foreign_id.get(), std::logic_error);
+  EXPECT_EQ(tx->get_tranc_id(), id);
+  EXPECT_TRUE(tx->commit());
+}
+
 // 外部调用者只能通过工厂取得事务 ID 并登记，不能自己传一个 ID 新建上下文。
 TEST_F(LSMTest, TranContextRequiresFactoryToCreateTransaction) {
   using CanConstructDirectly =
