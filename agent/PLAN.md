@@ -46,10 +46,12 @@
 
 ### ③ 封装事务状态
 
-- [x] **3.1** 新增 C++ [uint64_t get_tranc_id() const](../include/lsm/transaction.h#L78)，[实现](../src/lsm/transation.cpp#L656-L663)沿用[创建线程检查](../src/lsm/transation.cpp#L250)，只返回本次事务的 ID。
-- [ ] **3.2** [LSM::begin_tran()](../src/lsm/engine.cpp#L1503) 用新接口读取日志所需的 ID，仍由管理器创建事务。
-- [ ] **3.3** 迁移阶段①的四个 C++ 测试文件。优先使用两个只读接口，确需观察内部状态或构造结束状态的用例复用 2.3 的辅助类。区分 [SearchItem](../test/test_lsm.cpp#L162-L165) 等同名字段，跨线程用例在[创建线程](../test/transaction_test_thread.h)执行合法调用。
-- [ ] **3.4** 将 [TranContext 的第二段 public](../include/lsm/transaction.h#L80) 改为私有，保留成员顺序。覆盖 `engine_`、`tranManager_`、`tranc_id_`、`operations`、`temp_map_`、`isCommited`、`isAborted` 和 `isolation_level_`。
+直接改写 ID 对回滚登记的影响及复现见 [A25](AUDIT.md#a25)。
+
+- [x] **3.1** 新增 C++ [uint64_t get_tranc_id() const](../include/lsm/transaction.h#L77)，[实现](../src/lsm/transation.cpp#L653-L660)沿用[创建线程检查](../src/lsm/transation.cpp#L249)，只返回本次事务的 ID。
+- [x] **3.2** [LSM::begin_tran()](../src/lsm/engine.cpp#L1504-L1511) 用新接口读取日志所需的 ID，仍由管理器创建事务。
+- [x] **3.3** 迁移阶段①的四个 C++ 测试文件。优先使用两个只读接口，确需观察内部状态或构造结束状态的用例复用[测试辅助类](../test/transaction_test_access.h#L16-L43)。保留 [SearchItem](../test/test_lsm.cpp#L163-L166) 的同名字段，跨线程用例在[创建线程](../test/transaction_test_thread.h)执行合法调用。
+- [ ] **3.4** 将 [TranContext 的第二段 public](../include/lsm/transaction.h#L79) 改为私有，保留成员顺序。覆盖 `engine_`、`tranManager_`、`tranc_id_`、`operations`、`temp_map_`、`isCommited`、`isAborted` 和 `isolation_level_`。
 - [ ] **3.5** 检查外部程序无法直接访问八个字段。验证两个事务 ID 独立、同一事务的句柄副本读到相同 ID、其他线程调用被拒绝，迁移后的测试保留原断言含义。
 
 ### ④ Python 自动结束事务
@@ -83,6 +85,10 @@
 <!-- /plan-progress -->
 
 ## 执行记录
+
+2026-12-17 步骤 3.2、3.3 已验收。核对 `fb2b2f0` 的 `LSM::begin_tran()` 并在格式化后的 `f7c47cd` 工作区迁移四个测试文件中 378 处事务字段访问。147 处事务 ID 和 3 处隔离级别改用公开方法，其余通过测试辅助类处理。核对迁移前后每个用例的断言宏及顺序一致。
+
+按阶段①的独立目录构建和筛选方式，当前工作区的 LSM 194/194、WAL 148/148、Compact 10/10、WiscKey 67/67 通过。另在临时副本中仅将八个字段前的 `public:` 改为 `private:`，同一批 419 项也通过。用 `clang++ -std=c++20 -fsyntax-only` 对照，外部可直接读取的字段从 8 个降为 0 个，两个查询方法仍可用。此副本只做预验证，3.4、3.5 等待仓库中的正式修改。
 
 2026-12-17 步骤 3.1 已验收。复核 `0253de4` 的事务 ID 查询，新增[同一事务的句柄与不同事务的 ID](../test/test_lsm.cpp#L2621)和[跨线程拒绝后仍可正常提交](../test/test_lsm.cpp#L2636)两项测试，含只读上下文按值返回 `uint64_t` 的编译检查。按阶段①方式从工作区重建引擎与 `test_lsm`，独立目录执行 `test_lsm --gtest_filter=-LSMTest.BigPersistence:LSMTest.BigPersistence2` 对应的常规用例，194/194 通过，未运行这两项大型持久化测试。临时目录已清理。
 

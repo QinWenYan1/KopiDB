@@ -29,6 +29,7 @@
 
 using namespace testing;
 using namespace ::kopidb;
+using TxAccess = kopidb::TranContextTestAccess;
 using kopidb::test::ThreadOwnedTransaction;
 
 // 场景：事务上下文创建时生成开始记录，后续操作依靠同一个 ID 关联。
@@ -1422,7 +1423,7 @@ TEST_F(TranManagerWALTest, StopWalRejectsActiveTransactionAndKeepsWriterUsable) 
   manager->write_tranc_id_file();
   manager->init_new_wal();
   auto context = manager->new_tranc(IsolationLevel::READ_UNCOMMITTED);
-  const auto id = context->tranc_id_;
+  const auto id = context->get_tranc_id();
   context->put("first", "one");
   const auto before = read_wal_records(path);
 
@@ -1440,7 +1441,7 @@ TEST_F(TranManagerWALTest, StopWalRejectsActiveTransactionAndKeepsWriterUsable) 
             std::make_optional(std::make_pair(std::string("two"), id)));
 
   EXPECT_NO_THROW(manager->stop_wal());
-  EXPECT_TRUE(context->isCommited);
+  EXPECT_TRUE(TxAccess::is_committed(*context));
   EXPECT_FALSE(manager->write_to_wal({Record::createRecord(id + 1)}));
   EXPECT_EQ(read_wal_records(path), expected);
   EXPECT_EQ(manager->get_checkpoint_tranc_id(), 0u);
@@ -1462,10 +1463,10 @@ TEST_F(TranManagerWALTest, StopWalPreservesStateAndAllowsNewLogInitialization) {
   manager->write_tranc_id_file();
   manager->init_new_wal();
   auto cancelled = manager->new_tranc(IsolationLevel::READ_COMMITTED);
-  const auto cancelled_id = cancelled->tranc_id_;
+  const auto cancelled_id = cancelled->get_tranc_id();
   ASSERT_TRUE(cancelled->abort());
   auto finished = manager->new_tranc(IsolationLevel::READ_COMMITTED);
-  const auto finished_id = finished->tranc_id_;
+  const auto finished_id = finished->get_tranc_id();
   finished->put("key", "first");
   ASSERT_TRUE(finished->commit());
   ASSERT_EQ(manager->get_checkpoint_tranc_id(), 0u);
@@ -1487,18 +1488,18 @@ TEST_F(TranManagerWALTest, StopWalPreservesStateAndAllowsNewLogInitialization) {
   manager->init_new_wal();
   EXPECT_TRUE(std::filesystem::exists(dir / "wal.1"));
   auto next = manager->new_tranc(IsolationLevel::READ_COMMITTED);
-  EXPECT_EQ(next->tranc_id_, finished_id + 1);
+  EXPECT_EQ(next->get_tranc_id(), finished_id + 1);
   next->put("key", "second");
   ASSERT_TRUE(next->commit());
   const std::vector<Record> expected{
-      Record::createRecord(next->tranc_id_),
-      Record::putRecord(next->tranc_id_, "key", "second"),
-      Record::commitRecord(next->tranc_id_)};
+      Record::createRecord(next->get_tranc_id()),
+      Record::putRecord(next->get_tranc_id(), "key", "second"),
+      Record::commitRecord(next->get_tranc_id())};
   EXPECT_EQ(read_wal_records(dir / "wal.1"), expected);
   EXPECT_EQ(read_bytes(dir / "wal.0"), log_before);
   EXPECT_EQ(engine->get("key", 0),
             std::make_optional(std::make_pair(std::string("second"),
-                                             next->tranc_id_)));
+                                             next->get_tranc_id())));
   EXPECT_EQ(manager->get_checkpoint_tranc_id(), 0u);
   EXPECT_TRUE(manager->is_aborted(cancelled_id));
   EXPECT_NO_THROW(manager->stop_wal());
@@ -1529,17 +1530,17 @@ TEST_F(TranManagerWALTest, ResetAfterClearRejectsRunningWalWithoutChanges) {
   const auto wal_before = read_wal_records(dir / "wal.0");
 
   EXPECT_THROW(manager->reset_after_clear(), std::logic_error);
-  EXPECT_TRUE(manager->is_aborted(cancelled->tranc_id_));
+  EXPECT_TRUE(manager->is_aborted(cancelled->get_tranc_id()));
   EXPECT_EQ(manager->get_checkpoint_tranc_id(), 0u);
   EXPECT_EQ(engine->get("kept", 0),
             std::make_optional(std::make_pair(std::string("value"),
-                                             committed->tranc_id_)));
+                                             committed->get_tranc_id())));
   manager->write_tranc_id_file();
   EXPECT_EQ(read_state(), before);
   EXPECT_EQ(read_wal_records(dir / "wal.0"), wal_before);
   EXPECT_TRUE(manager->write_to_wal({}));
   auto next = manager->new_tranc(IsolationLevel::READ_COMMITTED);
-  EXPECT_EQ(next->tranc_id_, committed->tranc_id_ + 1);
+  EXPECT_EQ(next->get_tranc_id(), committed->get_tranc_id() + 1);
   ASSERT_TRUE(next->abort());
 }
 
@@ -1552,15 +1553,15 @@ TEST_F(TranManagerWALTest, ResetAfterClearRejectsActiveTransactionWithoutWal) {
   engine->set_tran_manager(manager);
   auto context = manager->new_tranc(IsolationLevel::READ_COMMITTED);
   context->put("pending", "value");
-  const auto operations_before = context->operations;
-  const auto pending_before = context->temp_map_;
+  const auto operations_before = TxAccess::operations(*context);
+  const auto pending_before = TxAccess::pending(*context);
 
   EXPECT_THROW(manager->reset_after_clear(), std::logic_error);
-  EXPECT_TRUE(manager->should_skip_read(context->tranc_id_, true));
-  EXPECT_FALSE(manager->is_aborted(context->tranc_id_));
+  EXPECT_TRUE(manager->should_skip_read(context->get_tranc_id(), true));
+  EXPECT_FALSE(manager->is_aborted(context->get_tranc_id()));
   EXPECT_EQ(manager->get_checkpoint_tranc_id(), 0u);
-  EXPECT_EQ(context->operations, operations_before);
-  EXPECT_EQ(context->temp_map_, pending_before);
+  EXPECT_EQ(TxAccess::operations(*context), operations_before);
+  EXPECT_EQ(TxAccess::pending(*context), pending_before);
   EXPECT_EQ(context->get("pending"), std::make_optional(std::string("value")));
   EXPECT_FALSE(std::filesystem::exists(std::filesystem::path(test_dir) / "wal.0"));
   ASSERT_TRUE(context->abort());
@@ -1593,7 +1594,7 @@ TEST_F(TranManagerWALTest, ResetAfterClearPreservesIdsAndAllowsFreshProgress) {
     manager->write_tranc_id_file();
     manager->init_new_wal();
     auto first = manager->new_tranc(IsolationLevel::READ_COMMITTED);
-    ASSERT_EQ(first->tranc_id_, 1u);
+    ASSERT_EQ(first->get_tranc_id(), 1u);
     ASSERT_TRUE(first->abort());
     auto disk = manager->new_tranc(IsolationLevel::READ_COMMITTED);
     disk->put("disk", "old");
@@ -1606,7 +1607,7 @@ TEST_F(TranManagerWALTest, ResetAfterClearPreservesIdsAndAllowsFreshProgress) {
     auto cancelled = manager->new_tranc(IsolationLevel::READ_UNCOMMITTED);
     cancelled->put("cancelled", "dirty");
     ASSERT_TRUE(cancelled->abort());
-    ASSERT_EQ(cancelled->tranc_id_, 4u);
+    ASSERT_EQ(cancelled->get_tranc_id(), 4u);
     ASSERT_TRUE(manager->is_aborted(1));
     ASSERT_TRUE(manager->is_aborted(4));
 
@@ -1637,7 +1638,7 @@ TEST_F(TranManagerWALTest, ResetAfterClearPreservesIdsAndAllowsFreshProgress) {
       EXPECT_FALSE(engine->get(key, 0).has_value());
     manager->init_new_wal();
     auto fresh = manager->new_tranc(IsolationLevel::READ_COMMITTED);
-    ASSERT_EQ(fresh->tranc_id_, 5u);
+    ASSERT_EQ(fresh->get_tranc_id(), 5u);
     fresh->put("new", "value");
     ASSERT_TRUE(fresh->commit());
     engine->flush();
@@ -1687,15 +1688,16 @@ TEST_F(TranPutWALTest, OversizedRecordDoesNotChangeWalOrEngine) {
   EXPECT_THROW(transaction->put("key", std::string(65536, 'v')), std::length_error);
   EXPECT_EQ(std::filesystem::file_size(path), 0u);
   EXPECT_FALSE(engine->get("key", 0));
-  ASSERT_EQ(transaction->operations.size(), 1u);
-  EXPECT_EQ(transaction->operations.front().getOperationType(), OperationType::OP_CREATE);
+  ASSERT_EQ(TxAccess::operations(*transaction).size(), 1u);
+  EXPECT_EQ(TxAccess::operations(*transaction).front().getOperationType(),
+            OperationType::OP_CREATE);
 }
 
 // 目的：同一 RU 事务多次 put 时只发送新增记录，CREATE 与旧 PUT 不会被重复写入。
 // operations 保留完整历史；写出 WAL 不等于提交，严格读取仍排除这笔活跃事务。
 TEST_F(TranPutWALTest, RepeatedPutsWriteOnlyNewRecords) {
   auto transaction = manager->new_tranc(IsolationLevel::READ_UNCOMMITTED);
-  const auto id = transaction->tranc_id_;
+  const auto id = transaction->get_tranc_id();
   const auto path = std::filesystem::path(test_dir) / "wal.0";
   std::vector<Record> expected = {Record::createRecord(id)};
 
@@ -1709,9 +1711,9 @@ TEST_F(TranPutWALTest, RepeatedPutsWriteOnlyNewRecords) {
   expected.push_back(Record::putRecord(id, "new", "created"));
 
   EXPECT_EQ(read_wal_records(path), expected);
-  EXPECT_EQ(transaction->operations, expected);
-  EXPECT_FALSE(transaction->isCommited);
-  EXPECT_FALSE(transaction->isAborted);
+  EXPECT_EQ(TxAccess::operations(*transaction), expected);
+  EXPECT_FALSE(TxAccess::is_committed(*transaction));
+  EXPECT_FALSE(TxAccess::is_aborted(*transaction));
   EXPECT_EQ(engine->get("key", 0),
             std::make_optional(std::make_pair(std::string("last"), id)));
   EXPECT_FALSE(engine->get("key", 0, true));
@@ -1731,8 +1733,8 @@ TEST_F(TranPutWALTest, StagedLevelsDoNotWriteWalBeforeCommit) {
     transaction->put("new", "pending");
 
     EXPECT_EQ(std::filesystem::file_size(path), 0u);
-    EXPECT_EQ(transaction->operations.size(), 4u);
-    EXPECT_EQ(transaction->temp_map_.at("existing"), "last");
+    EXPECT_EQ(TxAccess::operations(*transaction).size(), 4u);
+    EXPECT_EQ(TxAccess::pending(*transaction).at("existing"), "last");
     EXPECT_EQ(transaction->get("existing"), std::make_optional(std::string("last")));
     EXPECT_EQ(engine->get("existing", 0),
               std::make_optional(std::make_pair(std::string("old"), base_id)));
@@ -1752,8 +1754,8 @@ TEST_F(TranPutWALTest, MissingWalDoesNotApplyWrite) {
 
   EXPECT_THROW(transaction->put("blocked", "value"), std::runtime_error);
   EXPECT_FALSE(other_engine->get("blocked", 0));
-  EXPECT_FALSE(transaction->isCommited);
-  EXPECT_FALSE(transaction->isAborted);
+  EXPECT_FALSE(TxAccess::is_committed(*transaction));
+  EXPECT_FALSE(TxAccess::is_aborted(*transaction));
   EXPECT_FALSE(std::filesystem::exists(std::filesystem::path(dir) / "wal.0"));
 }
 
@@ -1761,7 +1763,7 @@ TEST_F(TranPutWALTest, MissingWalDoesNotApplyWrite) {
 // 填满 wal.0 并占用 wal.1，触发轮换失败；后续请求也不能绕过故障状态写引擎。
 TEST_F(TranPutWALTest, WalFailurePreservesEarlierValueAndRejectsNewWrite) {
   auto transaction = manager->new_tranc(IsolationLevel::READ_UNCOMMITTED);
-  const auto id = transaction->tranc_id_;
+  const auto id = transaction->get_tranc_id();
   transaction->put("key", "before");
   ASSERT_TRUE(fill_wal_for_rotation());
   const auto dir = std::filesystem::path(test_dir);
@@ -1777,7 +1779,7 @@ TEST_F(TranPutWALTest, WalFailurePreservesEarlierValueAndRejectsNewWrite) {
   EXPECT_FALSE(engine->get("new", 0));
   EXPECT_EQ(read_wal_records(dir / "wal.0"), successful);
   EXPECT_EQ(read_wal_records(dir / "wal.1"), occupied);
-  EXPECT_FALSE(transaction->isCommited);
+  EXPECT_FALSE(TxAccess::is_committed(*transaction));
 }
 
 // 删除日志测试复用已初始化 Engine、TranManager 和 WAL 的事务夹具。
@@ -1789,14 +1791,14 @@ TEST_F(TranRemoveWALTest, FirstRemoveWritesBeginAndDeleteRecord) {
   const auto base_id = manager->getNextTransactionId();
   engine->put("existing", "old", base_id);
   auto transaction = manager->new_tranc(IsolationLevel::READ_UNCOMMITTED);
-  const auto id = transaction->tranc_id_;
+  const auto id = transaction->get_tranc_id();
 
   transaction->remove("existing");
   const std::vector<Record> expected = {
       Record::createRecord(id), Record::deleteRecord(id, "existing")};
   EXPECT_EQ(read_wal_records(std::filesystem::path(test_dir) / "wal.0"), expected);
-  EXPECT_EQ(transaction->operations, expected);
-  EXPECT_TRUE(transaction->temp_map_.empty());
+  EXPECT_EQ(TxAccess::operations(*transaction), expected);
+  EXPECT_TRUE(TxAccess::pending(*transaction).empty());
   EXPECT_FALSE(engine->get("existing", 0));
   EXPECT_EQ(engine->memtable.get_record("existing", 0),
             std::make_optional(std::make_pair(std::string{}, id)));
@@ -1804,14 +1806,14 @@ TEST_F(TranRemoveWALTest, FirstRemoveWritesBeginAndDeleteRecord) {
             std::make_optional(std::make_pair(std::string("old"), base_id)));
   EXPECT_EQ(engine->get("existing", 0, true),
             std::make_optional(std::make_pair(std::string("old"), base_id)));
-  EXPECT_FALSE(transaction->isCommited);
+  EXPECT_FALSE(TxAccess::is_committed(*transaction));
 }
 
 // 目的：put/remove 共用同一个日志进度，交替调用不会重发 CREATE 或此前的操作。
 // 重复删除不存在的 key 仍是新的删除请求，按调用顺序保留在日志中。
 TEST_F(TranRemoveWALTest, MixedOperationsPreserveOrderWithoutResendingPrefix) {
   auto transaction = manager->new_tranc(IsolationLevel::READ_UNCOMMITTED);
-  const auto id = transaction->tranc_id_;
+  const auto id = transaction->get_tranc_id();
   transaction->remove("missing");
   transaction->put("key", "first");
   transaction->remove("key");
@@ -1823,7 +1825,7 @@ TEST_F(TranRemoveWALTest, MixedOperationsPreserveOrderWithoutResendingPrefix) {
       Record::putRecord(id, "key", "first"), Record::deleteRecord(id, "key"),
       Record::putRecord(id, "key", "last"), Record::deleteRecord(id, "missing")};
   EXPECT_EQ(read_wal_records(std::filesystem::path(test_dir) / "wal.0"), expected);
-  EXPECT_EQ(transaction->operations, expected);
+  EXPECT_EQ(TxAccess::operations(*transaction), expected);
   EXPECT_EQ(engine->get("key", 0),
             std::make_optional(std::make_pair(std::string("last"), id)));
   EXPECT_FALSE(engine->get("missing", 0));
@@ -1845,11 +1847,11 @@ TEST_F(TranRemoveWALTest, StagedDeletesStayLocalBeforeCommit) {
     transaction->remove("existing");
     transaction->remove("missing");
 
-    EXPECT_EQ(transaction->temp_map_.at("existing"), "");
-    EXPECT_EQ(transaction->temp_map_.at("missing"), "");
+    EXPECT_EQ(TxAccess::pending(*transaction).at("existing"), "");
+    EXPECT_EQ(TxAccess::pending(*transaction).at("missing"), "");
     EXPECT_FALSE(transaction->get("existing"));
     EXPECT_FALSE(transaction->get("missing"));
-    EXPECT_EQ(transaction->operations.size(), 4u);
+    EXPECT_EQ(TxAccess::operations(*transaction).size(), 4u);
     EXPECT_EQ(std::filesystem::file_size(path), 0u);
     EXPECT_EQ(engine->get("existing", 0),
               std::make_optional(std::make_pair(std::string("old"), base_id)));
@@ -1880,7 +1882,7 @@ TEST_F(TranRemoveWALTest, MissingWalDoesNotApplyTombstone) {
 // 目的：真实 WAL 轮换失败时，remove 不得删除此前成功写入的值，也不能新增墓碑。
 TEST_F(TranRemoveWALTest, WalFailurePreservesValueAndDoesNotCreateTombstone) {
   auto transaction = manager->new_tranc(IsolationLevel::READ_UNCOMMITTED);
-  const auto id = transaction->tranc_id_;
+  const auto id = transaction->get_tranc_id();
   transaction->put("existing", "before");
   ASSERT_TRUE(fill_wal_for_rotation());
   const auto dir = std::filesystem::path(test_dir);
@@ -1916,14 +1918,15 @@ TEST_F(TranCommitWALTest, TestFailStillPropagatesWalFailure) {
   const std::vector<Record> occupied{Record::createRecord(99)};
   write_wal_records(dir / "wal.1", occupied);
 
-  EXPECT_THROW(TranContextTestAccess::commit_for_recovery_test(*transaction),
+  EXPECT_THROW(TxAccess::commit_for_recovery_test(*transaction),
                std::runtime_error);
-  EXPECT_FALSE(transaction->isCommited);
-  EXPECT_FALSE(transaction->isAborted);
-  EXPECT_TRUE(manager->should_skip_read(transaction->tranc_id_, true));
-  EXPECT_FALSE(manager->is_aborted(transaction->tranc_id_));
+  EXPECT_FALSE(TxAccess::is_committed(*transaction));
+  EXPECT_FALSE(TxAccess::is_aborted(*transaction));
+  EXPECT_TRUE(manager->should_skip_read(transaction->get_tranc_id(), true));
+  EXPECT_FALSE(manager->is_aborted(transaction->get_tranc_id()));
   EXPECT_EQ(engine->get("key", 0, true),
-            std::make_optional(std::make_pair(std::string("old"), base->tranc_id_)));
+            std::make_optional(
+                std::make_pair(std::string("old"), base->get_tranc_id())));
   EXPECT_FALSE(engine->get("new", 0));
   EXPECT_EQ(read_wal_records(dir / "wal.0"), successful);
   EXPECT_EQ(read_wal_records(dir / "wal.1"), occupied);
@@ -1943,7 +1946,7 @@ TEST_F(TranCommitWALTest, StagedCommitPersistsHistoryAndPublishesFinalValues) {
     const auto removed = "removed-" + suffix;
     engine->put(removed, "old", base_id);
     auto transaction = manager->new_tranc(level);
-    const auto id = transaction->tranc_id_;
+    const auto id = transaction->get_tranc_id();
     transaction->put(key, "first");
     transaction->put(key, "last");
     transaction->remove(removed);
@@ -1959,9 +1962,9 @@ TEST_F(TranCommitWALTest, StagedCommitPersistsHistoryAndPublishesFinalValues) {
         Record::commitRecord(id)};
     expected.insert(expected.end(), batch.begin(), batch.end());
     EXPECT_EQ(read_wal_records(path), expected);
-    EXPECT_EQ(transaction->operations, batch);
-    EXPECT_TRUE(transaction->isCommited);
-    EXPECT_FALSE(transaction->isAborted);
+    EXPECT_EQ(TxAccess::operations(*transaction), batch);
+    EXPECT_TRUE(TxAccess::is_committed(*transaction));
+    EXPECT_FALSE(TxAccess::is_aborted(*transaction));
     EXPECT_FALSE(manager->should_skip_read(id, true));
     EXPECT_EQ(engine->get(key, 0, true),
               std::make_optional(std::make_pair(std::string("last"), id)));
@@ -1977,7 +1980,7 @@ TEST_F(TranCommitWALTest, ReadUncommittedCommitOnlyAppendsCommit) {
   const auto base_id = manager->getNextTransactionId();
   engine->put("removed", "old", base_id);
   auto transaction = manager->new_tranc(IsolationLevel::READ_UNCOMMITTED);
-  const auto id = transaction->tranc_id_;
+  const auto id = transaction->get_tranc_id();
   transaction->put("key", "value");
   transaction->remove("removed");
   const auto path = std::filesystem::path(test_dir) / "wal.0";
@@ -1991,7 +1994,7 @@ TEST_F(TranCommitWALTest, ReadUncommittedCommitOnlyAppendsCommit) {
   ASSERT_TRUE(transaction->commit());
   expected.push_back(Record::commitRecord(id));
   EXPECT_EQ(read_wal_records(path), expected);
-  EXPECT_EQ(transaction->operations, expected);
+  EXPECT_EQ(TxAccess::operations(*transaction), expected);
   EXPECT_FALSE(manager->should_skip_read(id, true));
   EXPECT_EQ(engine->get("key", 0, true),
             std::make_optional(std::make_pair(std::string("value"), id)));
@@ -2008,7 +2011,7 @@ TEST_F(TranCommitWALTest, ReadOnlyCommitAndRepeatedEndDoNotDuplicateRecords) {
                      IsolationLevel::REPEATABLE_READ}) {
     SCOPED_TRACE(static_cast<int>(level));
     auto transaction = manager->new_tranc(level);
-    const auto id = transaction->tranc_id_;
+    const auto id = transaction->get_tranc_id();
     EXPECT_FALSE(transaction->get("missing"));
     ASSERT_TRUE(transaction->commit());
     expected.push_back(Record::createRecord(id));
@@ -2016,7 +2019,7 @@ TEST_F(TranCommitWALTest, ReadOnlyCommitAndRepeatedEndDoNotDuplicateRecords) {
     EXPECT_EQ(read_wal_records(path), expected);
     EXPECT_FALSE(transaction->commit());
     EXPECT_FALSE(transaction->abort());
-    EXPECT_EQ(transaction->operations.size(), 2u);
+    EXPECT_EQ(TxAccess::operations(*transaction).size(), 2u);
     EXPECT_EQ(read_wal_records(path), expected);
     EXPECT_FALSE(manager->should_skip_read(id, true));
     EXPECT_FALSE(manager->is_aborted(id));
@@ -2040,20 +2043,20 @@ TEST_F(TranCommitWALTest, WriteConflictDoesNotWriteCommitOrPendingValues) {
       auto newer = manager->new_tranc(IsolationLevel::READ_COMMITTED);
       newer->put(key, "new");
       EXPECT_TRUE(newer->commit());
-      return newer->tranc_id_;
+      return newer->get_tranc_id();
     }).get();
     const auto successful = read_wal_records(path);
-    const auto operation_count = older->operations.size();
+    const auto operation_count = TxAccess::operations(*older).size();
 
     EXPECT_FALSE(older->commit());
-    EXPECT_TRUE(older->isAborted);
-    EXPECT_FALSE(older->isCommited);
-    EXPECT_TRUE(manager->is_aborted(older->tranc_id_));
+    EXPECT_TRUE(TxAccess::is_aborted(*older));
+    EXPECT_FALSE(TxAccess::is_committed(*older));
+    EXPECT_TRUE(manager->is_aborted(older->get_tranc_id()));
     EXPECT_FALSE(engine->get(extra, 0));
     EXPECT_EQ(engine->get(key, 0, true),
               std::make_optional(std::make_pair(std::string("new"),
                                                 newer_id)));
-    EXPECT_EQ(older->operations.size(), operation_count);
+    EXPECT_EQ(TxAccess::operations(*older).size(), operation_count);
     EXPECT_EQ(read_wal_records(path), successful);
   }
 }
@@ -2070,11 +2073,11 @@ TEST_F(TranCommitWALTest, RepeatableReadLogsBothCommitsWhenOnlyReadKeyChanges) {
     auto writer = manager->new_tranc(IsolationLevel::READ_COMMITTED);
     writer->put("A", "new");
     EXPECT_TRUE(writer->commit());
-    return writer->tranc_id_;
+    return writer->get_tranc_id();
   }).get();
   EXPECT_EQ(reader->get("A"), std::make_optional(std::string("old")));
   ASSERT_TRUE(reader->commit());
-  const auto reader_id = reader->tranc_id_;
+  const auto reader_id = reader->get_tranc_id();
   EXPECT_FALSE(manager->is_aborted(reader_id));
   EXPECT_EQ(engine->get("B", 0),
             std::make_optional(std::make_pair(std::string("based-on-old-A"),
@@ -2100,10 +2103,11 @@ TEST_F(TranCommitWALTest, MissingWalDoesNotApplyOrFinishTransaction) {
 
   EXPECT_THROW(transaction->commit(), std::runtime_error);
   EXPECT_FALSE(missing_engine->get("key", 0));
-  EXPECT_FALSE(transaction->isCommited);
-  EXPECT_FALSE(transaction->isAborted);
-  EXPECT_TRUE(missing_manager->should_skip_read(transaction->tranc_id_, true));
-  EXPECT_FALSE(missing_manager->is_aborted(transaction->tranc_id_));
+  EXPECT_FALSE(TxAccess::is_committed(*transaction));
+  EXPECT_FALSE(TxAccess::is_aborted(*transaction));
+  EXPECT_TRUE(
+      missing_manager->should_skip_read(transaction->get_tranc_id(), true));
+  EXPECT_FALSE(missing_manager->is_aborted(transaction->get_tranc_id()));
   EXPECT_FALSE(std::filesystem::exists(dir / "wal.0"));
 }
 
@@ -2124,37 +2128,39 @@ TEST_F(TranCommitWALTest, WalFailurePreservesDataAndRejectsRepeatedCommit) {
   write_wal_records(dir / "wal.1", occupied);
 
   EXPECT_THROW(transaction->commit(), std::runtime_error);
-  EXPECT_FALSE(transaction->isCommited);
-  EXPECT_FALSE(transaction->isAborted);
-  EXPECT_TRUE(manager->should_skip_read(transaction->tranc_id_, true));
-  EXPECT_FALSE(manager->is_aborted(transaction->tranc_id_));
-  EXPECT_FALSE(manager->get_flushed_tranc_ids().contains(transaction->tranc_id_));
+  EXPECT_FALSE(TxAccess::is_committed(*transaction));
+  EXPECT_FALSE(TxAccess::is_aborted(*transaction));
+  EXPECT_TRUE(manager->should_skip_read(transaction->get_tranc_id(), true));
+  EXPECT_FALSE(manager->is_aborted(transaction->get_tranc_id()));
+  EXPECT_FALSE(
+      manager->get_flushed_tranc_ids().contains(transaction->get_tranc_id()));
   EXPECT_EQ(engine->get("key", 0, true),
             std::make_optional(std::make_pair(std::string("old"), base_id)));
   EXPECT_FALSE(engine->get("new", 0));
-  ASSERT_EQ(transaction->operations.back().getOperationType(), OperationType::OP_COMMIT);
-  const auto count = transaction->operations.size();
+  ASSERT_EQ(TxAccess::operations(*transaction).back().getOperationType(),
+            OperationType::OP_COMMIT);
+  const auto count = TxAccess::operations(*transaction).size();
   EXPECT_THROW(transaction->commit(), std::logic_error);
   // COMMIT 的写入尝试尚未正常结束，不能随后追加相反的 ROLLBACK。
   EXPECT_THROW(transaction->abort(), std::logic_error);
-  EXPECT_FALSE(transaction->isAborted);
-  EXPECT_FALSE(manager->is_aborted(transaction->tranc_id_));
-  EXPECT_EQ(transaction->operations.size(), count);
+  EXPECT_FALSE(TxAccess::is_aborted(*transaction));
+  EXPECT_FALSE(manager->is_aborted(transaction->get_tranc_id()));
+  EXPECT_EQ(TxAccess::operations(*transaction).size(), count);
 
-  const auto after_commit_operations = transaction->operations;
-  const auto after_commit_pending = transaction->temp_map_;
+  const auto after_commit_operations = TxAccess::operations(*transaction);
+  const auto after_commit_pending = TxAccess::pending(*transaction);
   EXPECT_THROW(transaction->put("new", "changed-after-failure"), std::logic_error);
-  EXPECT_EQ(transaction->operations, after_commit_operations);
-  EXPECT_EQ(transaction->temp_map_, after_commit_pending);
+  EXPECT_EQ(TxAccess::operations(*transaction), after_commit_operations);
+  EXPECT_EQ(TxAccess::pending(*transaction), after_commit_pending);
 
   // 单独保存 remove 前的现场，即使 put 存在缺陷，也能判断 remove 自身有没有追加记录。
-  const auto before_remove_operations = transaction->operations;
-  const auto before_remove_pending = transaction->temp_map_;
+  const auto before_remove_operations = TxAccess::operations(*transaction);
+  const auto before_remove_pending = TxAccess::pending(*transaction);
   EXPECT_THROW(transaction->remove("new"), std::logic_error);
-  EXPECT_EQ(transaction->operations, before_remove_operations);
-  EXPECT_EQ(transaction->temp_map_, before_remove_pending);
-  EXPECT_EQ(transaction->operations, after_commit_operations);
-  EXPECT_EQ(transaction->temp_map_, after_commit_pending);
+  EXPECT_EQ(TxAccess::operations(*transaction), before_remove_operations);
+  EXPECT_EQ(TxAccess::pending(*transaction), before_remove_pending);
+  EXPECT_EQ(TxAccess::operations(*transaction), after_commit_operations);
+  EXPECT_EQ(TxAccess::pending(*transaction), after_commit_pending);
   EXPECT_FALSE(engine->get("new", 0));
   EXPECT_EQ(read_wal_records(dir / "wal.0"), successful);
   EXPECT_EQ(read_wal_records(dir / "wal.1"), occupied);
@@ -2183,11 +2189,11 @@ TEST_F(TranAbortWALTest, StagedAbortKeepsWalEmptyAndPreservesStoredValues) {
     transaction->put(added, "pending");
 
     ASSERT_TRUE(transaction->abort());
-    EXPECT_TRUE(transaction->isAborted);
-    EXPECT_FALSE(transaction->isCommited);
-    EXPECT_TRUE(manager->is_aborted(transaction->tranc_id_));
-    EXPECT_TRUE(transaction->operations.empty());
-    EXPECT_TRUE(transaction->temp_map_.empty());
+    EXPECT_TRUE(TxAccess::is_aborted(*transaction));
+    EXPECT_FALSE(TxAccess::is_committed(*transaction));
+    EXPECT_TRUE(manager->is_aborted(transaction->get_tranc_id()));
+    EXPECT_TRUE(TxAccess::operations(*transaction).empty());
+    EXPECT_TRUE(TxAccess::pending(*transaction).empty());
     EXPECT_EQ(engine->get(key, 0),
               std::make_optional(std::make_pair(std::string("old"), base_id)));
     EXPECT_EQ(engine->get(removed, 0),
@@ -2209,8 +2215,8 @@ TEST_F(TranAbortWALTest, ReadOnlyAbortDoesNotCreateWalRecords) {
     auto transaction = manager->new_tranc(level);
     EXPECT_FALSE(transaction->get("missing"));
     ASSERT_TRUE(transaction->abort());
-    EXPECT_TRUE(manager->is_aborted(transaction->tranc_id_));
-    EXPECT_TRUE(transaction->operations.empty());
+    EXPECT_TRUE(manager->is_aborted(transaction->get_tranc_id()));
+    EXPECT_TRUE(TxAccess::operations(*transaction).empty());
     EXPECT_FALSE(transaction->abort());
   }
   EXPECT_TRUE(read_wal_records(std::filesystem::path(test_dir) / "wal.0").empty());
@@ -2223,7 +2229,7 @@ TEST_F(TranAbortWALTest, RollbackAppendsOnceAndFiltersFlushedVersions) {
   engine->put("updated", "old", base_id);
   engine->put("removed", "keep", base_id);
   auto transaction = manager->new_tranc(IsolationLevel::READ_UNCOMMITTED);
-  const auto id = transaction->tranc_id_;
+  const auto id = transaction->get_tranc_id();
   transaction->put("updated", "dirty");
   transaction->remove("removed");
   transaction->put("added", "dirty");
@@ -2240,10 +2246,10 @@ TEST_F(TranAbortWALTest, RollbackAppendsOnceAndFiltersFlushedVersions) {
   expected.push_back(Record::rollbackRecord(id));
   EXPECT_EQ(read_wal_records(path), expected);
   EXPECT_TRUE(manager->is_aborted(id));
-  EXPECT_TRUE(transaction->isAborted);
-  EXPECT_FALSE(transaction->isCommited);
-  EXPECT_TRUE(transaction->operations.empty());
-  EXPECT_TRUE(transaction->temp_map_.empty());
+  EXPECT_TRUE(TxAccess::is_aborted(*transaction));
+  EXPECT_FALSE(TxAccess::is_committed(*transaction));
+  EXPECT_TRUE(TxAccess::operations(*transaction).empty());
+  EXPECT_TRUE(TxAccess::pending(*transaction).empty());
   EXPECT_EQ(engine->get("updated", 0),
             std::make_optional(std::make_pair(std::string("old"), base_id)));
   EXPECT_EQ(engine->get("removed", 0),
@@ -2271,8 +2277,8 @@ TEST_F(TranAbortWALTest, LocalOnlyAbortWorksWithoutInitializedWal) {
     if (level != IsolationLevel::READ_UNCOMMITTED)
       transaction->put("key", "pending");
     ASSERT_TRUE(transaction->abort());
-    EXPECT_TRUE(local_manager->is_aborted(transaction->tranc_id_));
-    EXPECT_TRUE(transaction->operations.empty());
+    EXPECT_TRUE(local_manager->is_aborted(transaction->get_tranc_id()));
+    EXPECT_TRUE(TxAccess::operations(*transaction).empty());
     EXPECT_FALSE(local_engine->get("key", 0));
   }
   EXPECT_FALSE(std::filesystem::exists(dir / "wal.0"));
@@ -2283,7 +2289,7 @@ TEST_F(TranAbortWALTest, LocalOnlyAbortWorksWithoutInitializedWal) {
 // 后续 put/remove 应以 logic_error 拒绝且保持上下文；不能依赖已故障的 WAL 阻止实际落盘。
 TEST_F(TranAbortWALTest, WalFailurePreservesActiveContextAndRejectsRepeatedEnd) {
   auto transaction = manager->new_tranc(IsolationLevel::READ_UNCOMMITTED);
-  const auto id = transaction->tranc_id_;
+  const auto id = transaction->get_tranc_id();
   transaction->put("key", "dirty");
   ASSERT_TRUE(fill_wal_for_rotation());
   const auto dir = std::filesystem::path(test_dir);
@@ -2291,35 +2297,36 @@ TEST_F(TranAbortWALTest, WalFailurePreservesActiveContextAndRejectsRepeatedEnd) 
   ASSERT_GT(std::filesystem::file_size(dir / "wal.0"), 4096u);
   const std::vector<Record> occupied = {Record::createRecord(99)};
   write_wal_records(dir / "wal.1", occupied);
-  const auto before_count = transaction->operations.size();
+  const auto before_count = TxAccess::operations(*transaction).size();
 
   EXPECT_THROW(transaction->abort(), std::runtime_error);
-  EXPECT_FALSE(transaction->isAborted);
-  EXPECT_FALSE(transaction->isCommited);
+  EXPECT_FALSE(TxAccess::is_aborted(*transaction));
+  EXPECT_FALSE(TxAccess::is_committed(*transaction));
   EXPECT_FALSE(manager->is_aborted(id));
   EXPECT_TRUE(manager->should_skip_read(id, true));
   EXPECT_EQ(engine->get("key", 0),
             std::make_optional(std::make_pair(std::string("dirty"), id)));
   EXPECT_FALSE(engine->get("key", 0, true));
-  ASSERT_EQ(transaction->operations.size(), before_count + 1);
-  EXPECT_EQ(transaction->operations.back(), Record::rollbackRecord(id));
+  ASSERT_EQ(TxAccess::operations(*transaction).size(), before_count + 1);
+  EXPECT_EQ(TxAccess::operations(*transaction).back(),
+            Record::rollbackRecord(id));
   EXPECT_THROW(transaction->abort(), std::logic_error);
   EXPECT_THROW(transaction->commit(), std::logic_error);
-  EXPECT_EQ(transaction->operations.size(), before_count + 1);
+  EXPECT_EQ(TxAccess::operations(*transaction).size(), before_count + 1);
 
-  const auto after_abort_operations = transaction->operations;
-  const auto after_abort_pending = transaction->temp_map_;
+  const auto after_abort_operations = TxAccess::operations(*transaction);
+  const auto after_abort_pending = TxAccess::pending(*transaction);
   EXPECT_THROW(transaction->put("late", "blocked"), std::logic_error);
-  EXPECT_EQ(transaction->operations, after_abort_operations);
-  EXPECT_EQ(transaction->temp_map_, after_abort_pending);
+  EXPECT_EQ(TxAccess::operations(*transaction), after_abort_operations);
+  EXPECT_EQ(TxAccess::pending(*transaction), after_abort_pending);
 
-  const auto before_remove_operations = transaction->operations;
-  const auto before_remove_pending = transaction->temp_map_;
+  const auto before_remove_operations = TxAccess::operations(*transaction);
+  const auto before_remove_pending = TxAccess::pending(*transaction);
   EXPECT_THROW(transaction->remove("key"), std::logic_error);
-  EXPECT_EQ(transaction->operations, before_remove_operations);
-  EXPECT_EQ(transaction->temp_map_, before_remove_pending);
-  EXPECT_EQ(transaction->operations, after_abort_operations);
-  EXPECT_EQ(transaction->temp_map_, after_abort_pending);
+  EXPECT_EQ(TxAccess::operations(*transaction), before_remove_operations);
+  EXPECT_EQ(TxAccess::pending(*transaction), before_remove_pending);
+  EXPECT_EQ(TxAccess::operations(*transaction), after_abort_operations);
+  EXPECT_EQ(TxAccess::pending(*transaction), after_abort_pending);
   // 内存操作记录是否变化与 WAL 是否变化分开检查：WAL 已进入故障状态，不能据此说新记录写进了日志。
   EXPECT_FALSE(engine->get("late", 0));
   EXPECT_EQ(engine->get("key", 0),
@@ -2338,21 +2345,21 @@ TEST_F(TranAbortWALTest, FailedFirstWriteCannotSkipRollbackWal) {
   const std::vector<Record> occupied = {Record::createRecord(99)};
   write_wal_records(dir / "wal.1", occupied);
   auto transaction = manager->new_tranc(IsolationLevel::READ_UNCOMMITTED);
-  const auto id = transaction->tranc_id_;
+  const auto id = transaction->get_tranc_id();
 
   EXPECT_THROW(transaction->put("key", "pending"), std::runtime_error);
   EXPECT_FALSE(engine->memtable.get_record("key", 0));
   EXPECT_THROW(transaction->abort(), std::runtime_error);
-  EXPECT_FALSE(transaction->isAborted);
-  EXPECT_FALSE(transaction->isCommited);
+  EXPECT_FALSE(TxAccess::is_aborted(*transaction));
+  EXPECT_FALSE(TxAccess::is_committed(*transaction));
   EXPECT_FALSE(manager->is_aborted(id));
   EXPECT_TRUE(manager->should_skip_read(id, true));
   const std::vector<Record> expected_context = {
       Record::createRecord(id), Record::putRecord(id, "key", "pending"),
       Record::rollbackRecord(id)};
-  EXPECT_EQ(transaction->operations, expected_context);
+  EXPECT_EQ(TxAccess::operations(*transaction), expected_context);
   EXPECT_THROW(transaction->abort(), std::logic_error);
-  EXPECT_EQ(transaction->operations, expected_context);
+  EXPECT_EQ(TxAccess::operations(*transaction), expected_context);
   EXPECT_EQ(read_wal_records(dir / "wal.0"), successful);
   EXPECT_EQ(read_wal_records(dir / "wal.1"), occupied);
 }
@@ -3213,7 +3220,7 @@ TEST_F(LSMStartupWALTest, CommitTestFailSurvivesExitBeforeApplyingData) {
           transaction->put("updated", "new");
           transaction->remove("deleted");
           transaction->put("added", "value");
-          if (!TranContextTestAccess::commit_for_recovery_test(*transaction))
+          if (!TxAccess::commit_for_recovery_test(*transaction))
             std::_Exit(95);
           if (db.get("updated") != std::make_optional(std::string("old")) ||
               db.get("deleted") != std::make_optional(std::string("old")) ||
@@ -3478,7 +3485,7 @@ TEST_F(LSMStartupWALTest, ProcessExitRestoresTransactionsWithoutDestructors) {
     SCOPED_TRACE(restart);
     LSM db(test_dir);
     auto next = db.begin_tran(IsolationLevel::READ_COMMITTED);
-    EXPECT_GT(next->tranc_id_, 3u);
+    EXPECT_GT(next->get_tranc_id(), 3u);
     ASSERT_TRUE(next->abort());
     EXPECT_EQ(db.get("changed"), std::make_optional(std::string("old")));
     EXPECT_EQ(db.get("deleted"), std::make_optional(std::string("old")));
@@ -3665,7 +3672,7 @@ TEST_F(LSMStartupWALTest, StateSaveFailurePreservesWalAndStopsInitialization) {
     EXPECT_EQ(reopened.get("survivor"),
               std::make_optional(std::string("value")));
     auto next = reopened.begin_tran(IsolationLevel::READ_COMMITTED);
-    EXPECT_GT(next->tranc_id_, 7u);
+    EXPECT_GT(next->get_tranc_id(), 7u);
     EXPECT_TRUE(next->abort());
   });
 }
@@ -3792,7 +3799,7 @@ TEST_F(WALTest, PartialFlushRecoveryTest) {
     tran_ctx3->put("key4", "value4");
     // 第一笔只把提交决定写入 WAL，重开时重放。
     ASSERT_TRUE(tran_ctx1.run([](TranContext &tx) {
-      return TranContextTestAccess::commit_for_recovery_test(tx);
+      return TxAccess::commit_for_recovery_test(tx);
     }));
   }
   {
@@ -3830,7 +3837,7 @@ TEST_F(WALTest, ConcurrentTransactionsTest) {
       global_ctx->put("key" + std::to_string(-1) + "-" + std::to_string(j),
                 "value" + std::to_string(j));
     }
-    ASSERT_TRUE(TranContextTestAccess::commit_for_recovery_test(*global_ctx));
+    ASSERT_TRUE(TxAccess::commit_for_recovery_test(*global_ctx));
   }
 
   // 崩溃恢复后验证

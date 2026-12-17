@@ -508,7 +508,7 @@ TEST_F(A16FilterTest, ActiveVersionCanCommitAfterCompaction) {
   auto record = engine->get("live0", 0, true);
   ASSERT_TRUE(record);
   EXPECT_EQ(record->first, "pending");
-  EXPECT_EQ(record->second, tx->tranc_id_);
+  EXPECT_EQ(record->second, tx->get_tranc_id());
 }
 
 TEST_F(A16FilterTest, MissingManagerPreservesStoredVersions) {
@@ -535,12 +535,12 @@ TEST_F(A16FilterTest, AbortedFirstFlushNotifiesWithoutWritingSstOrVlog) {
   {
     auto [engine, manager] = make_engine();
     auto cancelled = manager->new_tranc(IsolationLevel::READ_UNCOMMITTED);
-    cancelled_id = cancelled->tranc_id_;
+    cancelled_id = cancelled->get_tranc_id();
     cancelled->put("large", std::string(160, 'x'));
     cancelled->remove("gone");
     ASSERT_TRUE(cancelled->abort());
     auto reader = manager->new_tranc(IsolationLevel::READ_COMMITTED);
-    finished_id = reader->tranc_id_;
+    finished_id = reader->get_tranc_id();
     ASSERT_TRUE(reader->commit());
     const auto tail = engine->vlog_->tail_offset();
     ASSERT_LT(manager->get_checkpoint_tranc_id(), finished_id);
