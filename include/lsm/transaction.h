@@ -76,7 +76,13 @@ public:
   // 获取当前事务创建时由事务管理器分配的唯一 ID。
   uint64_t get_tranc_id() const;
 
-public:
+private:
+  // 以下成员由事务上下文内部维护。
+  // 外部直接修改事务 ID、暂存数据或结束状态，
+  // 可能导致事务管理器、WAL 和存储引擎之间的状态不一致。
+  //
+  // 用户通过 get_tranc_id() 和 get_isolation_level()
+  // 查询事务信息，通过 commit()/abort() 改变事务状态。
   std::shared_ptr<LSMEngine> engine_;
   std::weak_ptr<TranManager> tranManager_;
   uint64_t tranc_id_;
