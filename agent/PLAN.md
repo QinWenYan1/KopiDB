@@ -16,8 +16,8 @@
 | ② 简化提交入口 | 公开 `commit()`，将恢复测试开关移到私有 `commit_impl()`。 | 普通用户不能传测试参数。原有写冲突、重启恢复及读未提交的完成标记测试通过。 | 已完成 |
 | ③ 封装事务状态 | 新增 `get_tranc_id()`，迁移 `LSM::begin_tran()` 和测试后，将八个成员设为私有。 | 用户可查询 ID 和隔离级别，无法直接改写内部状态。创建线程检查及白盒测试保留。 | 已完成 |
 | ④ Python 自动结束事务 | 在 `api.py` 添加 `__enter__()` 和 `__exit__()`，保留手动用法。 | 正常退出提交，业务异常触发回滚，写冲突可见，提交异常不会触发二次结束。 | 已完成 |
-| ⑤ 回归与升级说明 | 对齐版本配置，重建并回归两端，同步双语首页和接入文档。 | 常规回归通过，示例与真实 API 一致，旧调用方能找到迁移办法。 | 进行中 |
-| ⑥ 构建与独立安装 | 用现有脚本生成 C++ 压缩包和 Python wheel，分别在仓库外接入。 | 两端均能独立运行、提交、回滚和重开。加载的库来自受测包。 | 待开始 |
+| ⑤ 回归与升级说明 | 对齐版本配置，重建并回归两端，同步双语首页和接入文档。 | 常规回归通过，示例与真实 API 一致，旧调用方能找到迁移办法。 | 已完成 |
+| ⑥ 构建与独立安装 | 用现有脚本生成 C++ 压缩包和 Python wheel，分别在仓库外接入。 | 两端均能独立运行、提交、回滚和重开。加载的库来自受测包。 | 已完成 |
 | ⑦ 联合发布 | 为两个包生成校验文件，准备双语发布说明，由用户发布 `v0.2.0`。 | 同一标签指向对应源码，四个附件可下载，下载文件通过校验及示例复核。 | 待开始 |
 
 <!-- plan-progress: C++ 与 Python SDK v0.2.0 -->
@@ -62,19 +62,19 @@
 
 ### ⑤ 回归与升级说明
 
-- [ ] **5.1** 将 [xmake.lua](../xmake.lua#L3) 和 [pyproject.toml](../sdk/kopidb/pyproject.toml#L7) 的版本统一为 `0.2.0`。
-- [ ] **5.2** 在独立临时目录重建并运行 12 个 C++ 模块的常规回归和 CPython 3.13 扩展测试。沿用[大规模与基准用例排除清单](../test_coverage.sh#L59-L64)，单列禁用与未执行用例。记录本轮真实结果。
-- [ ] **5.3** 同步[中文首页](../README.md)、[英文首页](../README.en.md)和[使用手册](../docs/usage.md#concurrency-and-transactions)。说明枚举迁移、C++ 重编译、成员访问、Python 手动与自动用法，移除面向用户的测试开关教程。核对示例及本地链接。
-- [ ] **5.4** 更新[打包文档](../docs/packaging.md)的一次发布、两份包、四个附件流程。核对 [C++ 包内说明](../packaging/cpp/README.md) 和双语首页下载入口，发布前保留可用下载路径，文件名与最低系统版本以实际构建为准。
+- [x] **5.1** 将 [xmake.lua](../xmake.lua#L3) 和 [pyproject.toml](../sdk/kopidb/pyproject.toml#L7) 的版本统一为 `0.2.0`。
+- [x] **5.2** 在独立临时目录重建并运行 12 个 C++ 模块的常规回归和 CPython 3.13 扩展测试。沿用[大规模与基准用例排除清单](../test_coverage.sh#L59-L64)，单列禁用与未执行用例。记录本轮真实结果。
+- [x] **5.3** 同步[中文首页](../README.md)、[英文首页](../README.en.md)和[使用手册](../docs/usage.md#concurrency-and-transactions)。说明枚举迁移、C++ 重编译、成员访问、Python 手动与自动用法，移除面向用户的测试开关教程。核对示例及本地链接。
+- [x] **5.4** 更新[打包文档](../docs/packaging.md)的一次发布、两份包、四个附件流程。核对 [C++ 包内说明](../packaging/cpp/README.md) 和双语首页下载入口，发布前保留可用下载路径，文件名与最低系统版本以实际构建为准。
 
 ### ⑥ 构建与独立安装
 
 两个脚本都读取当前工作树。[Python 构建脚本](../sdk/build_python_sdk.sh#L29) 会另外构建引擎。记录同一份源码输入，核对待发布提交与构建内容一致。若输入变化，重新构建并验收受影响的包。
 
-- [ ] **6.1** 运行 [scripts/package_cpp.sh](../scripts/package_cpp.sh)，产出 `kopidb-0.2.0-macos-arm64.tar.gz`，核对头文件、库、架构、依赖许可、接入配置及 `BUILD-INFO.txt`。
-- [ ] **6.2** 解压后在仓库外创建 Xmake 和 CMake 项目。按[验收清单](../docs/packaging.md#L125-L129)验证 CRUD、三种隔离级别、提交、回滚、批量、遍历及普通和 WiscKey 模式重开。用户程序只需引入一个 KopiDB 头文件 `<lsm/engine.h>`。
-- [ ] **6.3** 运行 [sdk/build_python_sdk.sh](../sdk/build_python_sdk.sh)，生成 `kopidb-0.2.0-cp313-cp313-macosx_*_arm64.whl`。通过 [check_wheel.py](../packaging/python/check_wheel.py) 核对系统标签、动态库、类型声明和许可。
-- [ ] **6.4** 在仓库外的新 CPython 3.13 虚拟环境离线安装受测 wheel，清除开发路径影响，确认加载包内引擎，运行 SDK 测试、首页示例和跨进程重开。核对两端下载示例与真实产物。
+- [x] **6.1** 运行 [scripts/package_cpp.sh](../scripts/package_cpp.sh)，产出 `kopidb-0.2.0-macos-arm64.tar.gz`，核对头文件、库、架构、依赖许可、接入配置及 `BUILD-INFO.txt`。
+- [x] **6.2** 解压后在仓库外创建 Xmake 和 CMake 项目。按[验收清单](../docs/packaging.md#cpp-validation)验证 CRUD、三种隔离级别、提交、回滚、批量、遍历及普通和 WiscKey 模式重开。用户程序只需引入一个 KopiDB 头文件 `<lsm/engine.h>`。
+- [x] **6.3** 运行 [sdk/build_python_sdk.sh](../sdk/build_python_sdk.sh)，生成 `kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl`。通过 [check_wheel.py](../packaging/python/check_wheel.py) 核对系统标签、动态库、类型声明和许可。
+- [x] **6.4** 在仓库外的新 CPython 3.13 虚拟环境离线安装受测 wheel，清除开发路径影响，确认加载包内引擎，运行 SDK 测试、首页示例和跨进程重开。核对两端下载示例与真实产物。
 
 ### ⑦ 联合发布
 
@@ -85,6 +85,35 @@
 <!-- /plan-progress -->
 
 ## 执行记录
+
+2026-12-17 阶段⑥已验收。构建输入来自 `23f837b4124fd3c1c0b40621298d3cb63d473551`。使用 `./scripts/package_cpp.sh dist/v0.2.0` 和 `./sdk/build_python_sdk.sh dist/v0.2.0` 构建。首次构建时 Xmake 无法在沙箱中创建依赖锁，获准使用本机缓存后构建成功。Xmake 提示 `$(buildir)` 已弃用，当前两个构建均可完成。
+
+| 受测文件（`dist/v0.2.0/`） | 字节数 | 验收时 SHA-256 |
+| --- | ---: | --- |
+| `kopidb-0.2.0-macos-arm64.tar.gz` | 515903 | `b433b0ae7a09d69e8e311d39a4a24b813597b3e0f983e014244621feaa71257f` |
+| `kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl` | 631619 | `076d3834950aa96b3c7a3dd9f0cd79a1b367e177eb10b695671905f7e0bc2ce0` |
+
+阶段⑦生成附件前，先将文件与本表逐一比对。输入变化需重新验收受影响的包。两包内的 `libkopidb.so` 逐字节一致。实测环境为 macOS 27.2 arm64、Apple Clang 16、标准 CPython 3.13.1，库和 wheel 的最低系统标签为 macOS 18.0，仅在构建主机上运行验证。
+
+- C++ 压缩包 36 个文件，核对头文件、库、接入配置、许可和构建信息。解压到仓库外带空格的路径，在 Xmake、CMake 项目中分别编译并运行双语首页、使用手册、包内示例。每套工程还验证共享库依赖和无依赖目标。
+- Python 包通过 `check_wheel.py`。仓库外新虚拟环境执行 `pip install --no-index --no-deps`，确认版本为 0.2.0，`python -I test_sdk.py -v` 通过 25/25。两版首页和使用手册中的 5 个 Python 示例运行通过。
+- 清除开发路径变量，核对运行时均加载对应包内的库。Xmake、CMake 和 Python 各在普通模式与 WiscKey 阈值 64 下，独立进程写入再重开，6 组均通过。C++ 覆盖普通读写、三种隔离级别、批量及遍历，Python 覆盖手动和自动提交、回滚。两种模式的 `vlog.data` 分别为 0、194 字节。
+
+2026-12-17 阶段⑤已完成。核对 `xmake.lua` 和 `pyproject.toml` 均为 `0.2.0`。按阶段①的 Apple Clang 构建方式从工作区重建 24 个引擎源文件、12 个 C++ 测试程序和 CPython 3.13 扩展。每组在独立临时目录复制配置后运行，以 GoogleTest JSON 和 `python3.13 test_sdk.py -v` 统计，共 626/626 通过。提交 `23f837b` 的源码和测试与本轮受测输入一致。
+
+| 模块 | 通过 / 执行 | 模块 | 通过 / 执行 |
+| --- | --- | --- | --- |
+| LSM | 194/194 | WAL | 148/148 |
+| Compact | 10/10 | WiscKey | 67/67 |
+| MemTable | 53/53 | SkipList | 31/31 |
+| SST | 30/30 | Block | 37/37 |
+| Block Cache | 7/7 | BlockMeta | 6/6 |
+| Config | 3/3 | Utils | 15/15 |
+| C++ 合计 | 601/601 | Python | 25/25 |
+
+按[默认清单](../test_coverage.sh#L59-L64)排除 LSM 的 BigPersistence、BigPersistence2，Compact 的 TombstoneDefaultConfig 和 WiscKey 的 MeasuresReferenceCompactionCost。另有 5 项显式禁用的 Compact 基准或准备任务，均未计入通过数量。
+
+双语 README、使用手册和 C++ 包内说明中的 4 段 C++、5 段 Python 示例均在独立目录运行成功。两个首页的 C++ 示例也通过旧版 v0.0.1 头文件的语法检查。核对 115 个本地路径与锚点，包内生成的 BUILD-INFO.txt 留到阶段⑥。16 段 shell 命令通过 Bash 与 Zsh 语法检查，临时样本验证两个校验文件均能通过且内容变化会被拒绝。旧版 Python 附件校验差异见 [A26](AUDIT.md#a26)，发布前首页提供源码构建入口。
 
 2026-12-17 阶段④已验收。在 `8246f33` 重建的原生扩展上加载当前 Python 封装，独立临时目录运行 `python3.13 -B -s test_sdk.py -v`，25/25 通过。新增 7 个用例，覆盖正常提交、三种隔离级别的业务异常回滚、重开、真实同键写冲突及重复结束保护。提交和回滚本身出错的分支用模拟方法验证，真实写冲突使用引擎。既有跨线程用例补测进入 `with` 前的拒绝。首次模拟回滚失败时测试异常持有句柄过久，修正测试后退出无文件错误。
 
