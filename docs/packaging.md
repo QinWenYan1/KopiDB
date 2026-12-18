@@ -6,21 +6,25 @@
 
 ## 📦 构建两个发布包
 
-以 v0.2.0 为例。先确认 [xmake.lua](../xmake.lua#L3) 的 `set_version` 与 [pyproject.toml](../sdk/kopidb/pyproject.toml#L7) 的 `project.version` 都为 `0.2.0`。在仓库根目录执行以下命令，使用单独的输出目录避免混入旧包。
+以 v0.2.0 为例。先确认 [xmake.lua](../xmake.lua#L3) 的 `set_version` 与 [pyproject.toml](../sdk/kopidb/pyproject.toml#L7) 的 `project.version` 都为 `0.2.0`。以下命令用于新构建。在仓库根目录执行，使用空目录，避免覆盖任何已验收的文件。补发 v0.2.0 的 Python 包时请直接使用[受测文件](#pypi-publish)。
 
 ```bash
-./scripts/package_cpp.sh dist/v0.2.0
-./sdk/build_python_sdk.sh dist/v0.2.0
+mkdir -p dist
+out=$(mktemp -d "$PWD/dist/build.XXXXXXXX") &&
+  ./scripts/package_cpp.sh "$out" &&
+  ./sdk/build_python_sdk.sh "$out"
 ```
 
 | 需要的附件 | 生成方式 | 检查重点 |
 | --- | --- | --- |
 | `kopidb-0.2.0-macos-arm64.tar.gz` | C++ 打包脚本 | 头文件、共享库、Xmake 和 CMake 接入配置、许可、`BUILD-INFO.txt` |
-| `kopidb-0.2.0-cp313-cp313-macosx_*_arm64.whl` | Python 打包脚本 | 解释器与平台标签、包内引擎和 Python 扩展、类型声明、许可 |
+| `kopidb-0.2.0-cp313-cp313-macosx_15_0_arm64.whl` | Python 打包脚本 | 解释器与平台标签、包内引擎和 Python 扩展、类型声明、许可 |
 
 两个脚本都会读取当前工作树，包括尚未提交的源码。Python 脚本会在临时目录再次构建 C++ 引擎，结束时只保留 wheel。需要两个发布包时，两条命令都要执行。记录对应的提交，在两次构建之间保持输入一致。
 
-表中的 `*` 代表构建时确定的系统版本。发布说明按实际 wheel 文件名和 C++ 包中的 `BUILD-INFO.txt` 填写。完成两端的独立安装验证后，再[生成两个校验文件并发布](#github-release)。
+新构建由 [C++ 打包脚本](../scripts/package_cpp.sh) 向 Xmake 指定 `--target_minver=15.0` 并核对共享库中的 `minos`。Python 扩展从 `BUILD-INFO.txt` 继承实测值。调整目标前先核对 PyPI 支持的主版本，再复核两个二进制。原 v0.2.0 C++ 发布包仍是 18.0 部署目标，此次只补发 Python 包。
+
+发布说明按实际 wheel 文件名和 C++ 包中的 `BUILD-INFO.txt` 填写。完成两端的独立安装验证后，再[生成两个校验文件并发布](#github-release)。
 
 <a id="python-wheel"></a>
 
@@ -30,7 +34,7 @@
 
 1. [构建脚本](../sdk/build_python_sdk.sh) 调用 C++ 打包流程，从临时 SDK 中取出配套头文件、Release 引擎及许可证。
 2. [Python 包配置](../sdk/kopidb/pyproject.toml)给出 SDK 版本和构建依赖。[扩展构建](../sdk/kopidb/setup.py)使用选定解释器的头文件编译绑定。扩展通过 `@loader_path` 加载同目录的引擎。
-3. [产物检查](../packaging/python/check_wheel.py)核对 wheel 标签、两个二进制的架构和最低系统版本、依赖路径及许可证。通过后将 wheel 放入指定目录，默认是 `dist/`。
+3. [产物检查](../packaging/python/check_wheel.py)先检查 macOS 主版本是否在已核对的 PyPI 平台列表中，再核对 wheel 文件名、内部标签、两个二进制的架构和最低系统版本、依赖路径及许可证。通过后将 wheel 放入指定目录，默认是 `dist/`。
 4. 将该 wheel 和 [SDK 测试](../sdk/test_sdk.py) 复制到仓库外的空目录。进入这个目录，用全新的虚拟环境离线安装。示例假设目录内只有一个受测 wheel。
 
 ```bash
@@ -157,13 +161,13 @@ C++ 标准同样属于接入配置：CMake 的 `cxx_std_20` 表示至少需要 C
 
 ### 🔐 为已验收的包生成校验文件
 
-确保每种格式只有一份受测产物。下面的命令从仓库根目录执行，在子目录中生成校验文件，记录的文件名不带本机路径。
+确保每种格式只有一份受测产物。下面的命令沿用本次新构建的 `out`，在该目录中生成校验文件，记录的文件名不带本机路径。
 
 ```bash
 (
   set -e
-  cd dist/v0.2.0
-  set -- kopidb-0.2.0-macos-arm64.tar.gz kopidb-0.2.0-cp313-cp313-macosx_*_arm64.whl
+  cd "${out:?请先指定本次验收通过的构建目录}"
+  set -- kopidb-0.2.0-macos-arm64.tar.gz kopidb-0.2.0-cp313-cp313-macosx_15_0_arm64.whl
   [ "$#" -eq 2 ] && [ -f "$1" ] && [ -f "$2" ] || exit 1
   for file in "$@"; do
     shasum -a 256 "$file" > "$file.sha256"
@@ -174,12 +178,16 @@ C++ 标准同样属于接入配置：CMake 的 `cxx_std_20` 表示至少需要 C
 
 **生成校验文件后，保留这两份已验收的原文件。** 即使源码和版本号没有变化，重新打包也可能改变压缩包的字节内容。如果替换任何一个包，须重新验证该包、生成对应校验文件并同步更新发布说明中的校验值。
 
-### 🏷️ 发布一个标签和四个附件
+### 🏷️ 新版联合发布
 
 1. 由维护者提交并推送源码和文档。核对标签 `v0.2.0` 指向与上述打包输入一致的提交。
 2. 在 [GitHub Releases](https://github.com/QinWenYan1/KopiDB/releases) 创建一份草稿。填写两端的升级要点、平台要求、安装入口和实际测试环境。
 3. 同时上传 **`.tar.gz`、`.tar.gz.sha256`、`.whl`、`.whl.sha256`**。GitHub 自动生成的 Source code 归档仅含源码。核对草稿中的文件名和校验值后由维护者发布。
 4. 从发布页将四个附件下载到一个新目录，按下节核验。把两个包的 SHA-256 与发布前保存的值逐一比较，再用下载的包运行双语首页示例。确认无误后更新 C++ 下载入口和 Python 的 GitHub 直链。按包名安装的入口须等 [PyPI 复核](#pypi-publish)通过后再更新。
+
+### 🐍 v0.2.0 补发 Python wheel
+
+编辑[已有的 v0.2.0 Release](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.2.0)，保留原标签、C++ 包、历史 Python 包及其校验文件。仅追加 `dist/pypi-candidate/` 中的 `macosx_15_0_arm64.whl` 和同名 `.sha256`，共计六个手动上传的附件。正文下载表、安装命令推荐 15.0 包，保留旧文件摘要供历史链接核对。从公开链接重新下载两个新增附件，确认与候选文件逐字节相同后，再上传 PyPI。
 
 <a id="verify-download"></a>
 
@@ -199,7 +207,9 @@ shasum -a 256 -c ./kopidb-*.sha256
 
 ## 🐍 将已有 wheel 发布到 PyPI
 
-以下步骤供维护者在仓库根目录执行。两个渠道使用同一份受测 wheel。要发布已有的 GitHub 版本，请直接使用对应的发布附件，跳过重新构建。每次发新版时，将下面的文件名和摘要一起换成该版本的验收记录。
+> **请勿向 PyPI 上传 v0.2.0 的原始 `macosx_18_0_arm64` 文件。** 该文件在构建主机可安装，但 18 不在 [PyPI 接受的 macOS 版本列表](https://github.com/pypi/warehouse/blob/84aa1bb72ef968ef4a54b2025cada8bd0ccbf601/warehouse/utils/wheel.py#L157-L166)中。引擎与 Python 扩展均需按有效部署目标重新编译，不能只修改文件名。
+
+以下步骤供维护者在仓库根目录执行。先核对 [PyPI 的平台标签检查](https://github.com/pypi/warehouse/blob/84aa1bb72ef968ef4a54b2025cada8bd0ccbf601/warehouse/forklift/legacy.py#L1496-L1522)。两个渠道分发同一份受测文件，各自使用相同的 SHA-256。
 
 ### 1. 🔍 准备与检查
 
@@ -210,15 +220,15 @@ python3.13 -m venv .cache/pypi-tools
 .cache/pypi-tools/bin/python -m pip install twine
 ```
 
-以 [v0.2.0](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.2.0) 为例，先检查包内原生库、平台标签、许可和项目说明，并完成[独立安装测试](#python-wheel)。
+先用 `check_wheel.py` 检查包内原生库、平台标签和许可，再用 `twine check` 检查项目说明，完成[独立安装测试](#python-wheel)。下面的命令使用 v0.2.0 的补发文件。
 
 ```bash
-wheel=dist/v0.2.0/kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl
-python3.13 packaging/python/check_wheel.py "$wheel" 18.0 &&
+wheel=dist/pypi-candidate/kopidb-0.2.0-cp313-cp313-macosx_15_0_arm64.whl
+python3.13 packaging/python/check_wheel.py "$wheel" 15.0 &&
   .cache/pypi-tools/bin/python -m twine check "$wheel"
 ```
 
-v0.2.0 的两个已知警告都与项目长描述有关。此版本沿用原包。其他错误或新增警告需先核实。首次发布还需核对[项目名称](https://docs.pypi.org/project-management/choosing-a-name/)，公开查询返回 404 仍可能遇到名称限制。
+v0.2.0 的两个已知警告都与项目长描述有关。其他错误或新增警告需先核实。首次发布还需核对[项目名称](https://docs.pypi.org/project-management/choosing-a-name/)，公开查询返回 404 仍可能遇到名称限制。
 
 ### 2. 🔐 由维护者手动上传
 
@@ -227,13 +237,13 @@ v0.2.0 的两个已知警告都与项目长描述有关。此版本沿用原包�
 3. 下方命令会先比对发布前记录的 SHA-256，成功后将指定的一个 wheel 上传到正式 PyPI。在 Twine 的隐藏输入提示中粘贴带 `pypi-` 前缀的完整令牌。勿将令牌放入命令行、仓库或聊天。首次上传结束后立即撤销临时账号级令牌。
 
 ```bash
-wheel=dist/v0.2.0/kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl
-expected=076d3834950aa96b3c7a3dd9f0cd79a1b367e177eb10b695671905f7e0bc2ce0
+wheel=dist/pypi-candidate/kopidb-0.2.0-cp313-cp313-macosx_15_0_arm64.whl
+expected=4c5f05606d41cacfc3a35e8c34b7ccc42b62b7b0b4f9b7813c8b832668ed1f96
 printf '%s  %s\n' "$expected" "$wheel" | shasum -a 256 -c - &&
-  .cache/pypi-tools/bin/python -m twine upload --repository-url https://upload.pypi.org/legacy/ "$wheel"
+  .cache/pypi-tools/bin/python -m twine upload --verbose --repository-url https://upload.pypi.org/legacy/ "$wheel"
 ```
 
-如果名称冲突、文件已存在或网络中断，先核实项目归属和线上文件状态。避免重复上传或覆盖本地受测文件。
+如果名称冲突、文件已存在或网络中断，先核实项目归属和线上文件状态。避免重复上传或覆盖本地受测文件。排错时只分享已脱敏的服务器错误原因，勿发送整份详细日志。
 
 ### 3. ✅ 复核公开安装
 

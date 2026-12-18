@@ -8,6 +8,12 @@ from pathlib import Path
 from zipfile import ZipFile
 
 
+# PyPI 会独立检查平台标签。即使文件名和两个库一致，也不能发布 macosx_18_0。
+# 调整 arm64 发布目标前，核对 Warehouse 列出的 macOS 主版本。
+# https://github.com/pypi/warehouse/blob/84aa1bb72ef968ef4a54b2025cada8bd0ccbf601/warehouse/utils/wheel.py#L157-L166
+PYPI_MACOS_ARM64_MAJORS = {11, 12, 13, 14, 15, 26, 27}
+
+
 def require(ok, message):
     if not ok:
         raise SystemExit(message)
@@ -21,6 +27,8 @@ def main(wheel, minimum):
     # macOS 11 起，一个主版本只使用 major_0 形式的平台标签。
     major = int(minimum.split(".")[0])
     tag = f"cp313-cp313-macosx_{major}_0_arm64"
+    require(major in PYPI_MACOS_ARM64_MAJORS,
+            f"未确认 PyPI 支持平台标签 {tag}，请核对部署目标并重新编译")
     require(wheel.name.endswith(f"-{tag}.whl"), f"wheel 文件名与预期 {tag} 不符")
     lib = Path("kopidb/core/lib")
     engine = lib / "libkopidb.so"

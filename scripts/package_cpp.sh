@@ -23,6 +23,9 @@ for tool in xmake rsync tar lipo otool xcrun; do
   command -v "$tool" >/dev/null 2>&1 || fail "缺少工具: $tool"
 done
 xmake_bin="$(command -v xmake)"
+# Python 扩展会沿用此库的最低系统版本。若交给工具链推断，
+# 构建机可能生成 minos 18.0，最终 wheel 的平台标签会被 PyPI 拒绝。
+readonly deployment_target=15.0
 output_dir="${1:-$repo_dir/dist}"
 mkdir -p "$output_dir"
 output_dir="$(cd "$output_dir" && pwd -P)"
@@ -142,7 +145,7 @@ LUA
 printf '[2/4] 配置并构建 Release 共享库\n'
 (
   cd "$source_dir"
-  "$xmake_bin" f -y -p macosx -a arm64 -m release
+  "$xmake_bin" f -y -p macosx -a arm64 -m release --target_minver="$deployment_target"
   "$xmake_bin" build -y kopidb_shared
   "$xmake_bin" lua "$work_dir/metadata.lua" "$metadata_dir"
 )
@@ -192,6 +195,9 @@ minimum_macos="$(awk '
   legacy_version && /version / {print $2; exit}
 ' "$work_dir/load-commands.txt")"
 [[ -n "$minimum_macos" ]] || fail "无法读取共享库的最低 macOS 版本。"
+# 用最终二进制验证参数确实生效，避免把意外的版本传给 Python 打包流程。
+[[ "$minimum_macos" == "$deployment_target" ]] ||
+  fail "共享库最低 macOS 版本为 $minimum_macos，预期为 $deployment_target。"
 {
   cat "$metadata_dir/BUILD-INFO.txt"
   printf '\nBuild host macOS: %s\n' "$(sw_vers -productVersion)"

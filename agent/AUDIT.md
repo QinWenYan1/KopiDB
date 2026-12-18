@@ -1,6 +1,6 @@
 # KopiDB 全局问题账本
 
-最后更新于 2026-12-18。[A26](#a26) 保留 Python v0.1.0 的校验差异记录。旧版已添加停用提示，v0.2.0 的发布附件已独立验证。
+最后更新于 2026-12-18。[A27](#a27) 记录 PyPI 对 macOS 平台标签的限制，已在本地验证候选包，尚未完成线上发布。
 
 2026-11-19 阶段记录。A1～A5、A9 已解决，A10 已在当前版本数据范围解决，A11 已完成优化及回归验证。当前 Lab 5.5 适用的 497 项测试均已完成；A6 已完成写入口保护及回归，A8 已完成临时SST发布及重启验收；C++交付的A17安装目录问题已完成修复验收，A7 已完成保存失败保护及重试／重启验收，不能据此宣称全库无缺陷。新增 A12 为既有 Python SDK 的 macOS 动态库定位问题，已在 macOS arm64 / CPython 3.13 wheel 上验证解决。验收与性能数据见相应条目，项目状态见 [STATE.md](STATE.md)。
 
@@ -46,6 +46,7 @@ Lab 明确要求读已提交避免读到未提交数据，并允许本节跳过 
 | [A24](#a24) | 已解决（测试预期差异） | P2 | Python 写冲突测试因同线程第二笔事务被拒绝而提前退出 | 放开同线程多笔事务，保留 Python 写冲突断言 | 随阶段② |
 | [A25](#a25) | 已解决（接口改进） | SDK v0.2.0 | C++ 调用方能改写事务 ID，回滚后原 ID 仍留在活跃表 | 封装八个成员，迁移 Engine 和测试 | 随阶段③ |
 | [A26](#a26) | 已知问题，旧版停止维护 | 发布校验 | Python v0.1.0 的 wheel 与随附校验值不符 | 保留证据并提示停用，暂缓追查来源 | 暂缓 |
+| [A27](#a27) | 本地修正通过，待线上验收 | 阻塞 PyPI | v0.2.0 的 macosx_18_0_arm64 标签不满足 PyPI 的平台规则 | 固定构建目标、复核两个动态库和 wheel 标签、重新验收发布文件 | 随 PyPI 阶段③ |
 
 A1～A4 为已确认缺陷，确认日期为 2026-10-30。用户已确认按 A1 → A2 → A3 → A4 → 整体验收推进。A5 是接口约束改进建议，已确认随目录 5.2.3 的公开入口初始化整合处理，不计为第五项已确认缺陷，已于 2026-11-08 纳入 [PLAN](PLAN.md) 的阶段⑤，当前实现进度见 A5 条目。每进入一个新修复问题，先在聊天中写 issue 草稿供用户手动发布，再逐函数推进；没有自动创建远程 issue。具体执行与验收标准维护在 PLAN。
 
@@ -599,3 +600,16 @@ A19 验收结果（2026-11-19）：改为固定四段边界，3份真实SST×4se
 本次比对使用 GitHub Release API 与本地文件，未重新下载或执行旧 wheel。尚无法确认哪一份对应当时的受测构建。已在双语首页与使用手册提示暂停安装该附件，提供源码构建方法。
 
 2026-12-18 **已知问题，Python v0.1.0 停止维护。** 保留原附件、校验值与上述证据，不重打旧包，不按现有 wheel 反向修改校验值。暂缓追查来源，问题仍未解决。已核实[旧发布页](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.1.0) 顶部有中英文停用提示，[使用手册](../docs/usage.md#python-sdk) 保留警告。已独立下载并核对 [v0.2.0](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.2.0) 的两个安装包及各自的校验文件，四个附件均与发布前的验收文件一致。
+
+<a id="a27"></a>
+
+### A27 PyPI 不接受原始 v0.2.0 wheel 的 macOS 18 标签
+
+2026-12-18 维护者上传后收到 HTTP 400，未提供响应正文。复查 PyPI 项目、版本及 simple 索引均为 404。下列平台校验足以阻塞上传，尚无法确定服务器本次先拒绝了哪一项。
+
+- [打包脚本](https://github.com/QinWenYan1/KopiDB/blob/614b194657db750ca41a2c6a3971ccfbf1fe79c0/scripts/package_cpp.sh#L142-L148) 未指定部署目标。在本机 Apple Clang 16、SDK 15.2 下用 Xmake 默认设置构建最小动态库，`otool -l` 显示 `minos 18.0`。显式指定 `--target_minver=15.0` 后为 `15.0`。
+- [Python 脚本](https://github.com/QinWenYan1/KopiDB/blob/614b194657db750ca41a2c6a3971ccfbf1fe79c0/sdk/build_python_sdk.sh#L44-L52) 继承共享库的最低系统版本。原包引擎、扩展与标签三者一致，故[原有检查](https://github.com/QinWenYan1/KopiDB/blob/614b194657db750ca41a2c6a3971ccfbf1fe79c0/packaging/python/check_wheel.py#L20-L47)会通过。仅重命名文件会破坏这项一致性。
+- PyPI Warehouse 的[允许版本](https://github.com/pypi/warehouse/blob/84aa1bb72ef968ef4a54b2025cada8bd0ccbf601/warehouse/utils/wheel.py#L157-L166)和[匹配条件](https://github.com/pypi/warehouse/blob/84aa1bb72ef968ef4a54b2025cada8bd0ccbf601/warehouse/utils/wheel.py#L303-L317)包括 15、不包括 18。[上传入口](https://github.com/pypi/warehouse/blob/84aa1bb72ef968ef4a54b2025cada8bd0ccbf601/warehouse/forklift/legacy.py#L1496-L1522)会对不支持的标签返回 HTTP 400。
+- 临时副本中仅改变 Xmake 的最低版本参数，重编引擎与扩展。新包标签为 `macosx_15_0_arm64`，两个库的 `minos` 均为 15.0，SDK 测试 25/25 通过。实测主机为 macOS 27.2，未在 macOS 15 真机验证，尚未上传新包。
+
+2026-12-18 [正式打包脚本](../scripts/package_cpp.sh)固定为 15.0，并在生成归档前验证实际最低版本。[发布检查](../packaging/python/check_wheel.py)会拒绝 18.0 及其他未在已核对范围内的主版本。新构建与候选包解压后内容一致，旧包和两种仅修改标签的错误样本均未通过检查。保留原附件，正在按[本轮计划](PLAN.md#执行记录)推进两个发布渠道的验收。
