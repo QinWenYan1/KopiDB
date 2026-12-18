@@ -44,6 +44,16 @@
 .guide article{min-width:0}
 .guide :is(.chapter,.advanced) p code{overflow-wrap:anywhere}
 .sample pre:has(#installCode){white-space:pre-wrap;overflow-wrap:anywhere}
+.hero>div{min-width:0}
+.pip-line{display:flex;align-items:center;gap:10px;max-width:100%;width:fit-content;flex-wrap:wrap;background:#17362c;color:#ecf4e7;border-radius:8px;margin:0 0 14px;padding:5px 12px 5px 15px;font-size:14px}
+.pip-line code{font-size:.96rem;margin-right:12px;overflow-wrap:anywhere}
+.pip-line code:before{content:"$ ";color:#b2d994}
+.pip-line button,.pip-line a{color:#d1e99d;padding:6px 2px;font-weight:600}
+.pip-line a{border-left:1px solid #527262;padding-left:12px}
+.pip-line :is(button,a):hover{color:white;text-decoration:underline}
+.advanced .actions{margin:12px 0}
+.sample pre:has(#githubCode,#offlineCode,#clangRun){white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:425px){.pip-line{column-gap:8px;padding:5px 10px}.pip-line code{font-size:14px;margin-right:0}.pip-line a{padding-left:8px}.hero .actions{column-gap:10px}.hero .btn{padding:9px 12px}}
 </style></head><body>
 <header class="mast"><div class="wrap"><a class="brand" href="#home/python" aria-label="KopiDB 首页"><span class="brand-art" aria-hidden="true"></span></a><nav class="nav" aria-label="主导航"><a id="navhome" href="#home/python" data-text="home">首页</a><a id="navguide" href="#guide/python" data-text="guide">使用指南</a><a class="github" href="https://github.com/QinWenYan1/KopiDB" target="_blank" rel="noopener">GitHub <span>↗</span></a></nav><div class="site-language" role="group" aria-label="网站语言">
 <button type="button" data-locale="zh" lang="zh-CN" aria-pressed="true">中文</button><span aria-hidden="true">/</span><button type="button" data-locale="en" lang="en" aria-pressed="false">English</button>
@@ -57,11 +67,16 @@
     <button type="button" data-lang="cpp" aria-pressed="false">C++</button>
   </div>
 </div>
+<div class="pip-line" id="pipLine">
+  <code id="pipCommand">pip install kopidb</code>
+  <button type="button" data-copy="pipCommand" data-text="copy">复制</button>
+  <a href="https://pypi.org/project/kopidb/" target="_blank" rel="noopener">PyPI ↗</a>
+</div>
 <div class="actions">
   <a id="quick" class="btn primary" href="#guide/python" data-text="quick">快速开始</a>
   <a id="heroDownload" class="btn" href="#">下载 Python SDK</a>
   <a class="link checksum" id="heroChecksum" href="#" data-text="checksum">校验文件</a>
-</div><p id="supports" class="compat"></p></div><div class="console"><div class="consoleHead"><strong id="filename">hello_kopi.py</strong><span class="cup-art" aria-hidden="true"></span></div><pre><code id="heroCode"></code></pre><div class="result"><small data-text="output">预期输出</small> Alice<button type="button" class="copy" data-copy="heroCode" data-text="copyCode">复制代码</button></div></div></div>
+</div><p id="supports" class="compat"></p></div><div class="console"><div class="consoleHead"><strong id="filename">demo.py</strong><span class="cup-art" aria-hidden="true"></span></div><pre><code id="heroCode"></code></pre><div class="result"><small data-text="output">预期输出</small> Alice<button type="button" class="copy" data-copy="heroCode" data-text="copyCode">复制代码</button></div></div></div>
 <section class="downloads"><div class="downloads-heading"><h2 data-text="versions">SDK 版本与兼容性</h2><a class="link" href="https://github.com/QinWenYan1/KopiDB/releases" target="_blank" rel="noopener" data-text="allVersions">所有版本 ↗</a></div><div id="releaseList"></div></section></section>
 <section id="docs" class="wrap" hidden><div class="guide"><aside class="side" id="toc" aria-label="本页目录"></aside><article><h1 data-text="guide">使用指南</h1><p class="lead" data-text="lead">安装 SDK，写入第一条记录，再把它读回来。</p><nav class="guideTabs" aria-label="选择 SDK"><a data-guide="python" href="#guide/python">Python</a><a data-guide="cpp" href="#guide/cpp">C++</a></nav><div id="bodyDocs"></div></article></div></section>
 </main><footer class="foot"><div class="wrap"><span data-text="footer">KopiDB · C++20 嵌入式存储引擎</span><a href="https://github.com/QinWenYan1/KopiDB/tree/main#acknowledgements" target="_blank" rel="noopener" data-text="credits">项目来源与鸣谢 ↗</a></div></footer><span role="status" class="sr" id="status"></span>
@@ -72,15 +87,16 @@ const releases = {
   python: {
     label: 'Python',
     tag: 'v0.2.0',
-    asset: 'kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl',
+    asset: 'kopidb-0.2.0-cp313-cp313-macosx_15_0_arm64.whl',
+    sha256: '4c5f05606d41cacfc3a35e8c34b7ccc42b62b7b0b4f9b7813c8b832668ed1f96',
     runtime: '3.13',
-    platform: 'macOS 18.0+ (arm64)',
+    platform: 'macOS 15.0+ (Apple Silicon)',
   },
   cpp: {
     label: 'C++',
     tag: 'v0.2.0',
     asset: 'kopidb-0.2.0-macos-arm64.tar.gz',
-    platform: 'macOS 18.0+ (arm64) · C++20',
+    platform: 'macOS 18.0+ (Apple Silicon) · C++20',
   }
 };
 function releaseUrl(sdk) {
@@ -119,14 +135,12 @@ const messages = {
     "terminal": "终端",
     "downloadSdk": "下载 {sdk} SDK",
     "setupGuide": "{sdk} 接入指南",
-    "or": "或",
     "cppSnippet": "main.cpp · 读写片段",
-    "pyDownload": "下载 Python 安装包（.whl）",
-    "cppInstallText": "将解压后的文件夹改名为 <code>kopidb</code>，放到项目的 <code>third_party/</code> 下。按所选构建工具，在项目根目录添加以下配置。",
+    "pyDownload": "下载 Python wheel",
+    "cppInstallText": "将解压后的文件夹改名为 <code>kopidb</code>。试跑示例时，把它和 <code>main.cpp</code> 放在同一目录。",
     "cppDownload": "下载 .tar.gz",
-    "useCmake": "使用 CMake",
-    "pyFirst": "把以下代码保存为 <code class=\"inline\">hello_kopi.py</code>。数据库会使用当前工作目录下的 <code class=\"inline\">my-data/</code>。",
-    "cppFirst": "将以下代码保存到项目根目录的 <code class=\"inline\">main.cpp</code>。",
+    "pyFirst": "保存为 <code class=\"inline\">demo.py</code>，在安装 KopiDB 的同一环境中运行。示例会写入并读取 <code>name</code>，随后更新并删除这个键。",
+    "cppFirst": "把下面的代码保存为 <code class=\"inline\">main.cpp</code>，在该目录用 Apple Clang 编译运行。保留 <code>demo</code> 旁的 <code>kopidb/</code>，程序会从中加载动态库。",
     "xmakeRun": "使用 Xmake 编译运行",
     "cmakeRun": "使用 CMake 编译运行",
     "expected": "预期输出为 <b><code>Alice</code></b>，它是刚刚写入 <code>name</code> 的值。",
@@ -138,7 +152,7 @@ const messages = {
     "txn": "在事务里写入",
     "api": "查看仓库中的完整 API 用法",
     "checksum": "SHA-256 校验文件",
-    "highlights": "Python 新增 <code>with</code> 事务，C++ 统一使用无参 <code>commit()</code>。首次刷盘和 SST 合并时，引擎会跳过已确认回滚的记录。",
+    "highlights": "Python SDK 现可从 PyPI 安装，也可下载适用于 macOS 15.0 及以上版本的 wheel。C++ SDK 仍需 macOS 18.0 或更高版本。",
     "releaseNotes": "v0.2.0 更新说明",
     "getFiles": "把安装包和对应的 SHA-256 校验文件下载到同一目录，在该目录打开终端执行以下命令。校验失败时请停止安装。",
     "upgrade": "升级到 v0.2.0",
@@ -146,9 +160,20 @@ const messages = {
     "pyUpgrade": "旧版 v0.1.0 的 wheel 与发布的校验值不一致，请勿安装。升级后，请重启已加载旧版扩展的 Python 解释器。",
     "cppUpgrade": "请同时替换头文件和共享库，重新编译并链接应用。事务字段已私有化，可用 <code>tx->get_tranc_id()</code> 和 <code>tx->get_isolation_level()</code> 查询事务信息。提交时调用无参的 <code>tx->commit()</code>。",
     "levels": "支持 <code>READ_UNCOMMITTED</code>（0）、<code>READ_COMMITTED</code>（1）和 <code>REPEATABLE_READ</code>（2）。实验性的 <code>SERIALIZABLE</code> 已移除，编号 3 不再可用。",
-    "thread": "多个线程可以共享数据库实例。每笔事务的读写、提交和回滚都必须在创建它的线程中完成。",
+    "thread": "多个线程可以共享一个数据库实例，同一线程也可以开启多笔事务。每笔事务的读写、提交和回滚都必须在创建它的线程中完成。直接通过 <code>db</code> 写入的内容不会随事务回滚。",
     "autoTxn": "用 with 自动管理事务",
-    "autoInfo": "正常退出时自动提交，写冲突会抛出 <code>RuntimeError</code>。如果业务异常离开代码块，KopiDB 会尝试回滚并保留原异常。请勿在同一代码块中手动提交或回滚。"
+    "autoInfo": "正常退出时自动提交，写冲突会抛出 <code>RuntimeError</code>。如果业务异常离开代码块，KopiDB 会尝试回滚并保留原异常。请勿在同一代码块中手动提交或回滚。",
+    "wheelDownload": "下载 wheel",
+    "pyIntro": "在允许安装包的 Python 或 Conda 环境中运行下面的命令。安装包已包含数据库引擎，虚拟环境可选。",
+    "env": "使用虚拟环境（可选）",
+    "envInfo": "如需隔离依赖，或遇到 <code>externally-managed-environment</code> 提示，请在项目目录运行以下命令。",
+    "github": "从 GitHub 直接安装",
+    "direct": "保留网址末尾的 SHA-256 值，pip 会在安装前校验这个 v0.2.0 包。",
+    "offline": "离线安装 wheel",
+    "offlineRun": "安装后用 <code>.venv/bin/python demo.py</code> 运行下方示例。",
+    "runVenv": "若使用未激活的 <code>.venv</code>，请改用 <code>.venv/bin/python demo.py</code>。",
+    "integrate": "接入已有项目",
+    "projectSetup": "将 SDK 放到项目的 <code>third_party/kopidb/</code>，把 <code>main.cpp</code> 放在项目根目录。任选一种构建工具，在项目根目录添加配置并运行。"
   },
   "en": {
     "home": "Home",
@@ -179,14 +204,12 @@ const messages = {
     "terminal": "Terminal",
     "downloadSdk": "Download {sdk} SDK",
     "setupGuide": "{sdk} setup guide",
-    "or": "or",
     "cppSnippet": "main.cpp · read/write example",
-    "pyDownload": "Download Python wheel (.whl)",
-    "cppInstallText": "Rename the extracted folder to <code>kopidb</code> and place it under <code>third_party/</code> in your project. Add the configuration for your build tool in the project root.",
+    "pyDownload": "Download Python wheel",
+    "cppInstallText": "Rename the extracted folder to <code>kopidb</code>. For the demo, place it next to <code>main.cpp</code>.",
     "cppDownload": "Download .tar.gz",
-    "useCmake": "Use CMake",
-    "pyFirst": "Save this code as <code class=\"inline\">hello_kopi.py</code>. KopiDB stores the database in <code class=\"inline\">my-data/</code> under your current working directory.",
-    "cppFirst": "Save this code as <code class=\"inline\">main.cpp</code> in your project root.",
+    "pyFirst": "Save this as <code class=\"inline\">demo.py</code> and run it in the environment where you installed KopiDB. It writes and reads the key <code>name</code>, then updates and deletes it.",
+    "cppFirst": "Save this as <code class=\"inline\">main.cpp</code>. Compile and run it with Apple Clang in the same directory. Keep <code>kopidb/</code> next to <code>demo</code> so it can load the shared library.",
     "xmakeRun": "Build and run with Xmake",
     "cmakeRun": "Build and run with CMake",
     "expected": "You should see <b><code>Alice</code></b>, the value you just stored under <code>name</code>.",
@@ -198,7 +221,7 @@ const messages = {
     "txn": "Write in a transaction",
     "api": "See the full API guide on GitHub",
     "checksum": "SHA-256 file",
-    "highlights": "Python’s <code>with</code> statement now manages transactions. C++ uses <code>commit()</code> without arguments. The engine skips confirmed rollbacks during the first flush and SST compaction.",
+    "highlights": "The Python SDK is available on PyPI and as a wheel for macOS 15.0 or later. The C++ SDK still requires macOS 18.0 or later.",
     "releaseNotes": "v0.2.0 release notes",
     "getFiles": "Save the package and its SHA-256 file in the same directory. Run these commands there. Stop if verification fails.",
     "upgrade": "Upgrade to v0.2.0",
@@ -206,9 +229,20 @@ const messages = {
     "pyUpgrade": "Do not install the v0.1.0 wheel. It fails its published checksum. After upgrading, restart any Python interpreter that loaded the old extension.",
     "cppUpgrade": "Replace the headers and shared library together, then recompile and relink your application. Transaction fields are now private. Use <code>tx->get_tranc_id()</code> and <code>tx->get_isolation_level()</code> to inspect them. Call <code>tx->commit()</code> without arguments.",
     "levels": "Choose <code>READ_UNCOMMITTED</code> (0), <code>READ_COMMITTED</code> (1) or <code>REPEATABLE_READ</code> (2). The SDK no longer accepts experimental <code>SERIALIZABLE</code> or ID 3.",
-    "thread": "Threads can share a database instance. Use, commit or roll back each transaction on the thread that created it.",
+    "thread": "Threads can share one database instance, and one thread can open multiple transactions. Use and finish each transaction on the thread that created it. Rolling back a transaction leaves direct writes through <code>db</code> intact.",
     "autoTxn": "Automatic transactions in Python",
-    "autoInfo": "Normal exit commits automatically. A write conflict raises <code>RuntimeError</code>. If an exception leaves the block, KopiDB attempts to roll back and preserves the original exception. Avoid manual commits and rollbacks inside the block."
+    "autoInfo": "Normal exit commits automatically. A write conflict raises <code>RuntimeError</code>. If an exception leaves the block, KopiDB attempts to roll back and preserves the original exception. Avoid manual commits and rollbacks inside the block.",
+    "wheelDownload": "Download wheel",
+    "pyIntro": "Run this command in a Python or Conda environment that allows package installation. The package includes the database engine. A virtual environment is optional.",
+    "env": "Use a virtual environment (optional)",
+    "envInfo": "To isolate dependencies or resolve an <code>externally-managed-environment</code> error, run these commands in your project directory.",
+    "github": "Install directly from GitHub",
+    "direct": "Keep the SHA-256 hash at the end of the URL so pip can verify the v0.2.0 package before installation.",
+    "offline": "Install the wheel offline",
+    "offlineRun": "Run the example below with <code>.venv/bin/python demo.py</code>.",
+    "runVenv": "If your <code>.venv</code> is inactive, run <code>.venv/bin/python demo.py</code>.",
+    "integrate": "Use an existing project",
+    "projectSetup": "Place the SDK in <code>third_party/kopidb/</code> and <code>main.cpp</code> in your project root. Choose a build tool and add its configuration to the project root, then run the commands below."
   }
 };
 
@@ -218,10 +252,11 @@ try {
 } catch {}
 const t = (key, sdk = '') => messages[locale][key].replace('{sdk}', sdk);
 function compatibility(sdk) {
-  return sdk.runtime ? sdk.platform + ' · CPython ' + sdk.runtime : sdk.platform + ' · Xmake ' + t('or') + ' CMake';
+  return sdk.runtime ? sdk.platform + ' · arm64 CPython ' + sdk.runtime : sdk.platform;
 }
-const python='import kopidb\n\ndb = kopidb.LSM("my-data")\ndb.put("name", "Alice")\nprint(db.get("name"))';
-const cpp='#include <lsm/engine.h>\n#include <iostream>\n\nint main() {\n  kopidb::LSM db("my-data");\n  db.put("name", "Alice");\n  if (auto name = db.get("name"))\n    std::cout << *name << \'\\n\';\n}';
+const python="import kopidb\n\ndb = kopidb.LSM(\"my-data\")\ndb.put(\"name\", \"Alice\")\nprint(db.get(\"name\"))\ndb.put(\"name\", \"Bob\")\ndb.remove(\"name\")";
+const cpp="#include <lsm/engine.h>\n#include <iostream>\n\nint main() {\n  kopidb::LSM db(\"my-data\");\n  db.put(\"name\", \"Alice\");\n  if (auto value = db.get(\"name\")) {\n    std::cout << *value << '\\n';\n  }\n  db.put(\"name\", \"Bob\");\n  db.remove(\"name\");\n}";
+const clang="clang++ -std=c++20 main.cpp -Ikopidb/include/kopidb \\\n  kopidb/lib/libkopidb.so -Wl,-rpath,@loader_path/kopidb/lib -o demo && ./demo";
 const cppHero='kopidb::LSM db("my-data");\n\ndb.put("name", "Alice");\nif (auto name = db.get("name"))\n  std::cout << *name << \'\\n\';';
 const xmake='includes("third_party/kopidb")\n\ntarget("my_app")\n    set_kind("binary")\n    add_files("main.cpp")\n    add_deps("kopidb")';
 const cmake='cmake_minimum_required(VERSION 3.20)\nproject(my_app LANGUAGES CXX)\nset(CMAKE_CXX_STANDARD 20)\nfind_package(KopiDB CONFIG REQUIRED\n  PATHS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/kopidb"\n  NO_DEFAULT_PATH)\nadd_executable(my_app main.cpp)\ntarget_link_libraries(my_app PRIVATE KopiDB::KopiDB)';
@@ -238,13 +273,31 @@ parts.push(['environment',t('requirements'),'<div class="note">'+esc(sdk.label+'
 const verify='shasum -a 256 -c '+sdk.asset+'.sha256 &&\n  ';
 const install=py ? 'python'+sdk.runtime+' -m venv .venv &&\n  .venv/bin/python -m pip install --no-index --no-deps ./'+sdk.asset : 'tar -xzf '+sdk.asset;
 const downloads='<div class="actions">'+dl(lang,t(py?'pyDownload':'cppDownload'))+'<a class="link checksum" href="'+assetUrl(sdk)+'.sha256">'+t('checksum')+'</a></div>';
-const setup=py?'':'<p>'+t('cppInstallText')+'</p>'+block('xmake','xmake.lua',xmake)+detail(t('useCmake'),block('cmake','CMakeLists.txt',cmake));
-parts.push(['install',t(py?'installPy':'installCpp'),'<p>'+t('getFiles')+'</p>'+downloads+block('installCode',t('terminal'),verify+install)+setup]);
-parts.push(['first',t('first'),py?'<p>'+t('pyFirst')+'</p>'+block('firstCode','hello_kopi.py',python)+block('run',t('terminal'),'.venv/bin/python hello_kopi.py'):'<p>'+t('cppFirst')+'</p>'+block('firstCode','main.cpp',cpp)+block('run',t('xmakeRun'),'xmake\nxmake run my_app')+detail(t('cmakeRun'),block('cmakeRun',t('terminal'),'cmake -S . -B build\ncmake --build build\n./build/my_app'))]);
-parts[2][2]+='<div class="note">'+t('expected')+'</div>';
+const files='<p>'+t('getFiles')+'</p>'+downloads;
+const shell=(id,cmd)=>block(id,t('terminal'),cmd);
+if (py) {
+  const pip=$('#pipCommand').textContent;
+  const githubCmd='python -m pip install "'+assetUrl(sdk)+'#sha256='+sdk.sha256+'"';
+  parts.push(['install',t('installPy'),
+    '<p>'+t('pyIntro')+' '+link('https://pypi.org/project/kopidb/','PyPI')+'</p>'+
+    shell('installCode',pip)+
+    detail(t('env'),'<p>'+t('envInfo')+'</p>'+shell('venvCode','python'+sdk.runtime+' -m venv .venv\nsource .venv/bin/activate\n'+pip))+
+    detail(t('github'),'<p>'+t('direct')+'</p>'+shell('githubCode',githubCmd))+
+    detail(t('offline'),files+shell('offlineCode',verify+install)+'<p>'+t('offlineRun')+'</p>')]);
+  parts.push(['first',t('first'),'<p>'+t('pyFirst')+'</p>'+block('firstCode','demo.py',python)+shell('run','python demo.py')+'<p>'+t('runVenv')+'</p>']);
+} else {
+  parts.push(['install',t('installCpp'),files+shell('installCode',verify+install)+'<p>'+t('cppInstallText')+'</p>']);
+  parts.push(['first',t('first'),'<p>'+t('cppFirst')+'</p>'+block('firstCode','main.cpp',cpp)+block('clangRun','Apple Clang',clang)]);
+}
+parts[parts.length-1][2]+='<div class="note">'+t('expected')+'</div>';
+if (!py) {
+  parts.push(['project',t('integrate'),'<p>'+t('projectSetup')+'</p>'+
+    detail('Xmake',block('xmake','xmake.lua',xmake)+block('xmakeRun',t('xmakeRun'),'xmake\nxmake run my_app'))+
+    detail('CMake',block('cmake','CMakeLists.txt',cmake)+block('cmakeRun',t('cmakeRun'),'cmake -S . -B build\ncmake --build build\n./build/my_app'))]);
+}
 const autoTxn=detail(t('autoTxn'),block('autoTxn','Python','with db.begin_tran(kopidb.IsolationLevel.READ_COMMITTED) as tx:\n    tx.put("name", "Bob")\n    tx.put("city", "Singapore")\nprint(db.get("name"))')+'<p>'+t('autoInfo')+'</p>');
 let more=py?autoTxn+detail(t('batch'),block('batch','Python','db.put_batch([("a", "1"), ("b", "2")])\nprint(db.get_batch(["a", "b"]))'))+detail(t('binary'),block('binary','Python','db.put("avatar", b"\\xff\\x00")\nraw = db.get("avatar", as_bytes=True)'))+detail(t('commit'),block('txn','Python','tx = db.begin_tran(kopidb.IsolationLevel.READ_COMMITTED)\ntx.put("name", "Bob")\nif tx.commit():\n    print(db.get("name"))')+'<p>'+t('conflict')+'</p>'):detail(t('remove'),block('remove','C++','db.remove("name");'))+detail(t('txn'),block('txn','C++','auto tx = db.begin_tran(kopidb::IsolationLevel::REPEATABLE_READ);\nstd::cout << tx->get_tranc_id() << "\\n";\nauto level = tx->get_isolation_level();\ntx->put("name", "Bob");\nif (tx->commit()) {\n  std::cout << "committed\\n";\n}'));
-const usageUrl=base+'/blob/'+sdk.tag+'/docs/usage.md';
+const usageUrl=base+'/blob/main/docs/usage.md';
 parts.push(['usage',t('usage'),'<p>'+t('thread')+'</p>'+more+'<p class="doclink">'+link(usageUrl,t('api'))+'</p>']);
 parts.push(['upgrade',t('upgrade'),'<p>'+t(py?'pyUpgrade':'cppUpgrade')+'</p><p>'+t('levels')+'</p><p class="doclink">'+link(usageUrl+'#upgrade-v020',t('migration'))+'</p>']);
 $('#bodyDocs').innerHTML=parts.map(x=>section(...x)).join('');$('#toc').innerHTML='<h2>'+t('toc')+'</h2>'+parts.map(x=>'<a data-anchor="'+x[0]+'" href="#guide/'+lang+'/'+x[0]+'">'+x[1]+'</a>').join('');}
@@ -284,9 +337,10 @@ function render({keepPosition = false} = {}) {
     document.querySelectorAll('[data-guide]').forEach(el => el.setAttribute('aria-current', String(el.dataset.guide === lang)));
     document.querySelectorAll('[data-anchor]').forEach(el => el.setAttribute('aria-current', el.dataset.anchor === (anchor || 'environment') ? 'location' : 'false'));
   } else {
-    $('#filename').textContent = py ? 'hello_kopi.py' : t('cppSnippet');
+    $('#pipLine').hidden = !py;
+    $('#filename').textContent = py ? 'demo.py' : t('cppSnippet');
     $('#heroCode').innerHTML = colorize(py ? python : cppHero);
-    $('#heroDownload').textContent = t('downloadSdk', sdk.label);
+    $('#heroDownload').textContent = py ? t('wheelDownload') : t('downloadSdk', sdk.label);
     $('#heroDownload').href = assetUrl(sdk);
     $('#heroChecksum').href = assetUrl(sdk) + '.sha256';
     $('#activeRelease').href = releaseUrl(sdk);
