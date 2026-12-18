@@ -127,6 +127,7 @@ v0.2.0 支持读未提交、读已提交和可重复读，已移除实验性的 
 | 接入、配置、完整 API 示例与事务语义 | [使用手册](docs/usage.md) |
 | LSM 原理、设计取舍、应用场景与论文 | [LSM 概览](docs/lsm-overview.md) |
 | 做过哪些优化，收益如何测量 | [优化案例与实测](docs/optimizations.md) |
+| 如何读懂吞吐量、平均延迟和 P99 | [Benchmark 学习笔记](docs/benchmarks.md) |
 | 哪些代码被测试执行过 | [覆盖率工具](docs/coverage.md) |
 | 查看普通 SST 的记录、版本和分块 | [SST 可视化](docs/Sst_visualize_tool.md) |
 | 构建 SDK、理解包结构与发布流程 | [构建与打包](docs/packaging.md) |

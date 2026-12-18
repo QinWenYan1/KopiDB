@@ -129,6 +129,7 @@ Detailed guides and study notes are currently in Chinese.
 | Integration, configuration, complete API examples, and transactions | [Usage manual](docs/usage.md) |
 | LSM principles, trade-offs, use cases, and papers | [LSM overview](docs/lsm-overview.md) |
 | Implemented optimizations and how their gains were measured | [Optimization case studies](docs/optimizations.md) |
+| How to interpret throughput, average latency, and P99 | [Benchmark study notes](docs/benchmarks.md) |
 | Which source lines the tests execute | [Coverage tool](docs/coverage.md) |
 | Records, versions, and blocks inside an ordinary SST | [SST visualization](docs/Sst_visualize_tool.md) |
 | SDK builds, package layout, and releases | [Build and packaging](docs/packaging.md) |
