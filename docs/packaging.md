@@ -2,6 +2,8 @@
 
 从 v0.2.0 起，C++ SDK 和 Python wheel 共用一个版本号、同一份源码和一次 GitHub Release。两个包均面向 **macOS arm64**，Python wheel 需要标准 **CPython 3.13**。应用接入见[使用手册](usage.md)，下载后可直接跳到[校验步骤](#verify-download)。
 
+[从源码构建 wheel](#python-wheel) · [发布 GitHub Release](#github-release) · [将已有 wheel 发布到 PyPI](#pypi-publish)
+
 ## 📦 构建两个发布包
 
 以 v0.2.0 为例。先确认 [xmake.lua](../xmake.lua#L3) 的 `set_version` 与 [pyproject.toml](../sdk/kopidb/pyproject.toml#L7) 的 `project.version` 都为 `0.2.0`。在仓库根目录执行以下命令，使用单独的输出目录避免混入旧包。
@@ -177,7 +179,7 @@ C++ 标准同样属于接入配置：CMake 的 `cxx_std_20` 表示至少需要 C
 1. 由维护者提交并推送源码和文档。核对标签 `v0.2.0` 指向与上述打包输入一致的提交。
 2. 在 [GitHub Releases](https://github.com/QinWenYan1/KopiDB/releases) 创建一份草稿。填写两端的升级要点、平台要求、安装入口和实际测试环境。
 3. 同时上传 **`.tar.gz`、`.tar.gz.sha256`、`.whl`、`.whl.sha256`**。GitHub 自动生成的 Source code 归档仅含源码。核对草稿中的文件名和校验值后由维护者发布。
-4. 从发布页将四个附件下载到一个新目录，按下节核验。把两个包的 SHA-256 与发布前保存的值逐一比较，再用下载的包运行双语首页示例。确认无误后，把两个首页的快速开始切换到本次发布页和实际附件名。
+4. 从发布页将四个附件下载到一个新目录，按下节核验。把两个包的 SHA-256 与发布前保存的值逐一比较，再用下载的包运行双语首页示例。确认无误后更新 C++ 下载入口和 Python 的 GitHub 直链。按包名安装的入口须等 [PyPI 复核](#pypi-publish)通过后再更新。
 
 <a id="verify-download"></a>
 
@@ -192,5 +194,49 @@ shasum -a 256 -c ./kopidb-*.sha256
 确认每个包都显示 `OK` 后再使用。若显示 `FAILED`，请停止安装并检查附件是否来自同一次发布。不要用自行生成的校验文件替代发布方提供的文件。
 
 发布操作详见 [GitHub 发布说明](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)。`dist/` 是本地输出目录，发布包无需提交到 Git 仓库。
+
+<a id="pypi-publish"></a>
+
+## 🐍 将已有 wheel 发布到 PyPI
+
+以下步骤供维护者在仓库根目录执行。两个渠道使用同一份受测 wheel。要发布已有的 GitHub 版本，请直接使用对应的发布附件，跳过重新构建。每次发新版时，将下面的文件名和摘要一起换成该版本的验收记录。
+
+### 1. 🔍 准备与检查
+
+发布工具使用独立环境，首次使用时执行以下两行。已有可用的 Twine 环境时跳过。
+
+```bash
+python3.13 -m venv .cache/pypi-tools
+.cache/pypi-tools/bin/python -m pip install twine
+```
+
+以 [v0.2.0](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.2.0) 为例，先检查包内原生库、平台标签、许可和项目说明，并完成[独立安装测试](#python-wheel)。
+
+```bash
+wheel=dist/v0.2.0/kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl
+python3.13 packaging/python/check_wheel.py "$wheel" 18.0 &&
+  .cache/pypi-tools/bin/python -m twine check "$wheel"
+```
+
+v0.2.0 的两个已知警告都与项目长描述有关。此版本沿用原包。其他错误或新增警告需先核实。首次发布还需核对[项目名称](https://docs.pypi.org/project-management/choosing-a-name/)，公开查询返回 404 仍可能遇到名称限制。
+
+### 2. 🔐 由维护者手动上传
+
+1. 在 [PyPI 账号设置](https://pypi.org/manage/account/) 验证邮箱，启用[双重验证](https://docs.pypi.org/your-account/two-factor-authentication/)，妥善保存恢复码。
+2. 准备好上传时再[创建 API Token](https://docs.pypi.org/publishing/publishing-to-pypi/#using-an-api-token)。首次创建项目时使用临时账号级令牌。已有项目时仅授权对应项目。
+3. 下方命令会先比对发布前记录的 SHA-256，成功后将指定的一个 wheel 上传到正式 PyPI。在 Twine 的隐藏输入提示中粘贴带 `pypi-` 前缀的完整令牌。勿将令牌放入命令行、仓库或聊天。首次上传结束后立即撤销临时账号级令牌。
+
+```bash
+wheel=dist/v0.2.0/kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl
+expected=076d3834950aa96b3c7a3dd9f0cd79a1b367e177eb10b695671905f7e0bc2ce0
+printf '%s  %s\n' "$expected" "$wheel" | shasum -a 256 -c - &&
+  .cache/pypi-tools/bin/python -m twine upload --repository-url https://upload.pypi.org/legacy/ "$wheel"
+```
+
+如果名称冲突、文件已存在或网络中断，先核实项目归属和线上文件状态。避免重复上传或覆盖本地受测文件。
+
+### 3. ✅ 复核公开安装
+
+核对 PyPI 上的项目归属、版本、文件名、平台和 SHA-256。下载该文件并与 GitHub 附件逐字节比较，发现差异立即停止。在仓库外的干净虚拟环境中使用官方索引按包名安装，关闭缓存并检查 pip 安装报告。确认来源和版本符合预期后，再运行 SDK 测试、双语首页示例及重开检查。全部通过后切换首页的安装命令和版本徽章，并保留 GitHub 直链与离线步骤。
 
 [使用手册](usage.md#download-and-use) · [包内说明](../packaging/cpp/README.md) · [返回项目首页](../README.md#tools-and-docs)

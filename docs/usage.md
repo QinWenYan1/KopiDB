@@ -39,7 +39,13 @@ python3.13 -m venv .venv
 source .venv/bin/activate
 ```
 
-复制[首页的 pip 命令](../README.md#python-sdk)安装。链接末尾的 `#sha256=…` 让 pip 在安装前核对文件内容，请保留完整链接。安装后运行 `python demo.py` 验证示例。
+从 GitHub 直接安装 v0.2.0 时，请保留完整链接。末尾的 `#sha256=…` 让 pip 在安装前核对下载内容。
+
+```bash
+python -m pip install "https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl#sha256=076d3834950aa96b3c7a3dd9f0cd79a1b367e177eb10b695671905f7e0bc2ce0"
+```
+
+将[首页示例](../README.md#python-sdk)保存为 `demo.py`，运行 `python demo.py`，确认输出 `Alice`。
 
 <a id="python-offline"></a>
 

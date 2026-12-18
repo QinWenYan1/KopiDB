@@ -16,11 +16,13 @@
 
 ## 当前进度
 
+2026-12-18 **Python SDK 首次发布到 PyPI 进行中。** [本轮计划](PLAN.md)沿用 GitHub 已发布的 v0.2.0 wheel。包检查和独立环境的 25 项测试通过，本地 Twine 可用。维护者负责账号验证、临时令牌和上传。PyPI 线上安装验收前，两版首页继续提供已验证的 GitHub 安装命令。
+
 2026-12-18 **双语快速开始已简化。** [Python 示例](../README.md#python-sdk) 在已激活的标准 arm64 CPython 3.13 环境中使用一条 pip 命令，从 GitHub 安装带 SHA-256 校验的 v0.2.0 wheel。[C++ 示例](../README.md#download-and-use) 用 Apple Clang 直接链接预编译库。手动校验、离线安装及工程配置见[使用手册](../docs/usage.md)。已在临时目录验证在线与离线安装，以及两种语言首页的 Python、C++ 基础读写和事务示例共 8 组，逐组重开确认数据。
 
 2026-12-18 **[KopiDB SDK v0.2.0](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.2.0) 已正式发布，33/33 项验收完成。** 同一 GitHub Release 分别提供 macOS arm64 的 C++ 压缩包、标准 CPython 3.13 wheel 和各自的校验文件。发布标签指向 `21ca1cf`，构建输入与受测提交 `23f837b` 一致。
 
-发布前常规回归通过 626/626（C++ 601 项、Python 25 项）。发布后重新下载四个附件，均与受测文件逐字节一致。发布版 wheel 的 25 项测试通过，双语首页的 Python、Xmake、CMake 共 6 组示例和跨进程重开均通过。双语首页和使用手册已切换到新版下载入口。详见[本轮记录](PLAN.md#执行记录)。
+发布前常规回归通过 626/626（C++ 601 项、Python 25 项）。发布后重新下载四个附件，均与受测文件逐字节一致。发布版 wheel 的 25 项测试通过，双语首页的 Python、Xmake、CMake 共 6 组示例和跨进程重开均通过。双语首页和使用手册已切换到新版下载入口。详见[联合发布验收记录](https://github.com/QinWenYan1/KopiDB/blob/614b194657db750ca41a2c6a3971ccfbf1fe79c0/agent/PLAN.md#执行记录)。
 
 C++ 事务内部字段已私有化，[A25](AUDIT.md#a25) 已解决。Python v0.1.0 已停止维护，[旧发布页](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.1.0) 和使用手册均有停用提示。[校验差异 A26](AUDIT.md#a26) 保留证据，暂缓追查原因。
 
@@ -34,7 +36,7 @@ C++ 事务内部字段已私有化，[A25](AUDIT.md#a25) 已解决。Python v0.1
 
 ## 后续事项
 
-**是否发布到 PyPI 待决定。** 2026-12-18 对 GitHub v0.2.0 wheel 执行 `twine check`，通过并提示缺少项目长描述及其内容类型。未上传 PyPI，包名能否注册仍待确认。已发布的 GitHub 附件保持原样。
+**PyPI 先发布原始 v0.2.0 wheel。** 核对 PyPI 和 GitHub 的文件摘要与真实安装结果后，再将首页切换到按包名安装，手册保留 GitHub 和离线入口。下一次联合发版时在 Python 打包配置和构建脚本中补充 PyPI 长描述，避免同版本出现不同文件。
 
 **并发优化先做多线程基准测试。** 用户已同意先测量当前版本，再讨论无锁 SkipList 与 MemTable 的改动范围。下一轮计划需先明确基准的负载、测量指标和验收方式。完整可串行化继续无限期暂缓。
 
