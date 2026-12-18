@@ -28,13 +28,17 @@ KopiDB is an **embedded LSM-tree key-value database in C++20**, built for learni
 
 ## 🐍 Python Quick Start
 
-On **Apple Silicon (macOS 15.0+)**, activate a [standard arm64 CPython 3.13 virtual environment](docs/usage.md#python-install) and install from [PyPI](https://pypi.org/project/kopidb/). The package includes the database engine.
+Use **Apple Silicon (macOS 15.0+) and standard arm64 CPython 3.13**. The package includes the database engine.
+
+**A virtual environment is optional.** If your current Python or Conda environment allows package installation, install directly from [PyPI](https://pypi.org/project/kopidb/).
 
 ```bash
 pip install kopidb
 ```
 
-Save this as `demo.py` and run `python demo.py`. It prints `Alice`.
+Save this as `demo.py` and run `python demo.py` in the same environment where you installed KopiDB. It prints `Alice`.
+
+> If you installed KopiDB in [`.venv`](docs/usage.md#python-install), run `.venv/bin/python demo.py` directly without activating the environment.
 
 ```python
 import kopidb

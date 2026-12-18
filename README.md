@@ -28,13 +28,17 @@ KopiDB 是一个用于学习与实验的 **C++20 嵌入式 LSM-tree KV 数据库
 
 ## 🐍 Python 快速开始
 
-在 **Apple Silicon Mac（macOS 15.0+）** 上激活[标准 arm64 CPython 3.13 虚拟环境](docs/usage.md#python-install)，从 [PyPI](https://pypi.org/project/kopidb/) 安装。包内已包含数据库引擎。
+适用于 **Apple Silicon Mac（macOS 15.0+）和标准 arm64 CPython 3.13**。包内已包含数据库引擎。
+
+**虚拟环境可选。** 如果当前 Python 或 Conda 环境允许安装包，直接从 [PyPI](https://pypi.org/project/kopidb/) 安装即可。
 
 ```bash
 pip install kopidb
 ```
 
-将下面的代码保存为 `demo.py`，运行 `python demo.py`，终端会输出 `Alice`。
+将下面的代码保存为 `demo.py`，在安装 KopiDB 的同一环境中运行 `python demo.py`，终端会输出 `Alice`。
+
+> 如果已将 KopiDB 安装在 [`.venv`](docs/usage.md#python-install) 中，无需激活环境，直接运行 `.venv/bin/python demo.py` 即可。
 
 ```python
 import kopidb

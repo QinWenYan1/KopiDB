@@ -32,18 +32,25 @@
 
 ### 📥 从 PyPI 安装
 
-已有合适的虚拟环境时直接激活即可。首次使用可在项目目录运行以下命令。
+**虚拟环境可选。** 如果当前 Python 或 Conda 环境符合上述要求且允许安装包，可跳过下面两行。想隔离项目依赖，或安装时遇到 `externally-managed-environment` 提示，可在项目目录创建并激活虚拟环境。
 
 ```bash
 python3.13 -m venv .venv
 source .venv/bin/activate
 ```
 
-在已激活的环境中安装，随后将[首页示例](../README.md#python-sdk)保存为 `demo.py`，运行 `python demo.py`，确认输出 `Alice`。
+在选定的环境中安装 KopiDB。
 
 ```bash
 pip install kopidb
 ```
+
+将[首页示例](../README.md#python-sdk)保存为 `demo.py`，用安装 KopiDB 的 Python 运行，确认输出 `Alice`。如果电脑上有多个 Python 版本，可用同一个解释器完成安装和运行。
+
+| 使用场景 | 安装 | 运行 |
+| --- | --- | --- |
+| 当前环境（包括已激活的 Conda 环境） | `python -m pip install kopidb` | `python demo.py` |
+| 使用项目的 `.venv`，无需激活 | `.venv/bin/python -m pip install kopidb` | `.venv/bin/python demo.py` |
 
 要复现本文档中的版本，可改用 `pip install kopidb==0.2.0`。如果 pip 报告找不到匹配的发行包，请先运行 `python -c "import platform; print(platform.python_implementation(), platform.python_version(), platform.machine())"` 核对当前解释器、版本和架构。
 
@@ -51,7 +58,7 @@ pip install kopidb
 
 ### 🔗 从 GitHub 安装
 
-激活[虚拟环境](#python-install)后，也可直接安装 GitHub 上与 PyPI 相同的 v0.2.0 wheel。请保留链接末尾的 `#sha256=…`，让 pip 在安装前核对下载内容。
+也可在[选定的 Python 环境](#python-install)中直接安装 GitHub 上与 PyPI 相同的 v0.2.0 wheel。请保留链接末尾的 `#sha256=…`，让 pip 在安装前核对下载内容。
 
 ```bash
 python -m pip install "https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-cp313-cp313-macosx_15_0_arm64.whl#sha256=4c5f05606d41cacfc3a35e8c34b7ccc42b62b7b0b4f9b7813c8b832668ed1f96"
