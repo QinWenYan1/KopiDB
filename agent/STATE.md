@@ -16,9 +16,9 @@
 
 ## 当前进度
 
-2026-12-18 **GitHub 补发已验收，待维护者将同一份 15.0 wheel 上传 PyPI。** [v0.2.0 发布页](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.2.0) 保留四个原附件，新增的两个文件均已重新下载并核对。双语首页及手册的 Python 安装命令已切换到新 GitHub 直链。按包名安装和 PyPI 徽章等[本轮计划](PLAN.md)线上验收通过后启用。
+2026-12-18 **[KopiDB 0.2.0 已发布到 PyPI](https://pypi.org/project/kopidb/0.2.0/)**。官方索引、GitHub 与本地验收的 15.0 wheel 逐字节一致，[A27](AUDIT.md#a27) 已解决。无缓存执行 `pip install kopidb` 成功，线上安装后 SDK 测试 25/25、双语首页 4 组示例及重开验证通过。详见[本轮记录](PLAN.md#执行记录)。
 
-2026-12-18 **双语快速开始已简化。** [Python 示例](../README.md#python-sdk) 在已激活的标准 arm64 CPython 3.13 环境中使用一条 pip 命令，从 GitHub 安装带 SHA-256 校验的 v0.2.0 wheel。[C++ 示例](../README.md#download-and-use) 用 Apple Clang 直接链接预编译库。手动校验、离线安装及工程配置见[使用手册](../docs/usage.md)。已在临时目录验证在线与离线安装，以及两种语言首页的 Python、C++ 基础读写和事务示例共 8 组，逐组重开确认数据。
+**双语快速开始已简化。** [中文首页](../README.md#python-sdk) 和[英文首页](../README.en.md#python-sdk) 已添加 PyPI 版本徽章，默认从 PyPI 安装。发布包面向 Apple Silicon Mac 和标准 arm64 CPython 3.13，最低部署目标为 macOS 15.0，实测环境为 macOS 27.2。[C++ 示例](../README.md#download-and-use) 用 Apple Clang 直接链接预编译库。GitHub 校验直链、离线安装及工程配置见[使用手册](../docs/usage.md)。
 
 2026-12-18 **[KopiDB SDK v0.2.0](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.2.0) 已正式发布，33/33 项验收完成。** 同一 GitHub Release 分别提供 macOS arm64 的 C++ 压缩包、标准 CPython 3.13 wheel 和各自的校验文件。发布标签指向 `21ca1cf`，构建输入与受测提交 `23f837b` 一致。
 
@@ -36,7 +36,7 @@ C++ 事务内部字段已私有化，[A25](AUDIT.md#a25) 已解决。Python v0.1
 
 ## 后续事项
 
-**PyPI 仅上传已通过 GitHub 验收的 `macosx_15_0_arm64` wheel。** 保留 18.0 版本供旧链接使用，C++ 原发布包不变。核对 PyPI 文件摘要与真实安装结果后，将首页切换到按包名安装，手册保留 GitHub 和离线入口。下一次联合发布时补充 Python 项目长描述。
+**首次 PyPI 发布只剩维护者确认撤销临时账号级令牌。** GitHub 保留原 18.0 wheel 供旧链接使用，C++ 原发布包不变。下一次联合发布时补充 Python 项目长描述。
 
 **并发优化先做多线程基准测试。** 用户已同意先测量当前版本，再讨论无锁 SkipList 与 MemTable 的改动范围。下一轮计划需先明确基准的负载、测量指标和验收方式。完整可串行化继续无限期暂缓。
 
@@ -359,7 +359,7 @@ LSM 架构的一般性能取舍、RocksDB 的工业能力和作者项目功能�
 | 文件刷新能力边界 | 当前 FileObj::sync 为 fstream::flush；本轮沿用并检查返回值，不将测试通过解释为断电持久性。操作系统级持久化、目录同步和崩溃一致性须单独设计验证。 |
 | Block 长期容量设计 | 保留当前编码超限抛异常方案，长期方案继续讨论。 |
 | Lab 7 配置联动复核 | 已完成。[TomlConfig::saveToFile](../src/config/config.cpp#L195-L196) 保存 WiscKey 阈值，读取、保存和重开已在 Lab 7 验收。 |
-| C++ 和 Python SDK 发布 | macOS 动态库定位问题 [A12](AUDIT.md#a12) 已解决。2026-12-18 [v0.2.0](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.2.0) 已联合发布，独立下载与接入验收通过。 |
+| C++ 和 Python SDK 发布 | [GitHub v0.2.0](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.2.0) 和 [PyPI 0.2.0](https://pypi.org/project/kopidb/0.2.0/) 已发布，独立安装与验收通过。[A12](AUDIT.md#a12)、[A27](AUDIT.md#a27) 已解决。 |
 
 
 

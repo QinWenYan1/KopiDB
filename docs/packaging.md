@@ -1,12 +1,12 @@
 # KopiDB SDK 打包与维护
 
-从 v0.2.0 起，C++ SDK 和 Python wheel 共用一个版本号、同一份源码和一次 GitHub Release。两个包均面向 **macOS arm64**，Python wheel 需要标准 **CPython 3.13**。应用接入见[使用手册](usage.md)，下载后可直接跳到[校验步骤](#verify-download)。
+从 v0.2.0 起，C++ SDK 和 Python wheel 共用一个版本号、同一份源码和一次 GitHub Release。两个包均面向 **macOS arm64**，Python wheel 需要标准 **CPython 3.13**。[PyPI 0.2.0](https://pypi.org/project/kopidb/0.2.0/) 与 [GitHub v0.2.0](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.2.0) 提供同一份 `macosx_15_0_arm64` wheel。应用接入见[使用手册](usage.md)，下载后可直接跳到[校验步骤](#verify-download)。
 
 [从源码构建 wheel](#python-wheel) · [发布 GitHub Release](#github-release) · [将已有 wheel 发布到 PyPI](#pypi-publish)
 
 ## 📦 构建两个发布包
 
-以 v0.2.0 为例。先确认 [xmake.lua](../xmake.lua#L3) 的 `set_version` 与 [pyproject.toml](../sdk/kopidb/pyproject.toml#L7) 的 `project.version` 都为 `0.2.0`。以下命令用于新构建。在仓库根目录执行，使用空目录，避免覆盖任何已验收的文件。补发 v0.2.0 的 Python 包时请直接使用[受测文件](#pypi-publish)。
+以 v0.2.0 为例。先确认 [xmake.lua](../xmake.lua#L3) 的 `set_version` 与 [pyproject.toml](../sdk/kopidb/pyproject.toml#L7) 的 `project.version` 一致。以下命令用于新构建。在仓库根目录执行，使用空目录，避免覆盖任何已验收的文件。0.2.0 已发布，无需重复上传。
 
 ```bash
 mkdir -p dist
@@ -187,7 +187,7 @@ C++ 标准同样属于接入配置：CMake 的 `cxx_std_20` 表示至少需要 C
 
 ### 🐍 v0.2.0 补发 Python wheel
 
-编辑[已有的 v0.2.0 Release](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.2.0)，保留原标签、C++ 包、历史 Python 包及其校验文件。仅追加 `dist/pypi-candidate/` 中的 `macosx_15_0_arm64.whl` 和同名 `.sha256`，共计六个手动上传的附件。正文下载表、安装命令推荐 15.0 包，保留旧文件摘要供历史链接核对。从公开链接重新下载两个新增附件，确认与候选文件逐字节相同后，再上传 PyPI。
+[v0.2.0 Release](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.2.0) 保留了原标签和四个附件，另补发了 `macosx_15_0_arm64` wheel 及其校验文件。原 18.0 包仅供历史链接使用。两个渠道的 15.0 wheel 已重新下载并逐字节比对，均为 631625 字节，SHA-256 为 `4c5f05606d41cacfc3a35e8c34b7ccc42b62b7b0b4f9b7813c8b832668ed1f96`。
 
 <a id="verify-download"></a>
 
@@ -220,7 +220,7 @@ python3.13 -m venv .cache/pypi-tools
 .cache/pypi-tools/bin/python -m pip install twine
 ```
 
-先用 `check_wheel.py` 检查包内原生库、平台标签和许可，再用 `twine check` 检查项目说明，完成[独立安装测试](#python-wheel)。下面的命令使用 v0.2.0 的补发文件。
+先用 `check_wheel.py` 检查包内原生库、平台标签和许可，再用 `twine check` 检查项目说明，完成[独立安装测试](#python-wheel)。下方用 0.2.0 演示只读检查。发布新版本时，把 `wheel` 换成该次受测文件路径。
 
 ```bash
 wheel=dist/pypi-candidate/kopidb-0.2.0-cp313-cp313-macosx_15_0_arm64.whl
@@ -234,11 +234,12 @@ v0.2.0 的两个已知警告都与项目长描述有关。其他错误或新增�
 
 1. 在 [PyPI 账号设置](https://pypi.org/manage/account/) 验证邮箱，启用[双重验证](https://docs.pypi.org/your-account/two-factor-authentication/)，妥善保存恢复码。
 2. 准备好上传时再[创建 API Token](https://docs.pypi.org/publishing/publishing-to-pypi/#using-an-api-token)。首次创建项目时使用临时账号级令牌。已有项目时仅授权对应项目。
-3. 下方命令会先比对发布前记录的 SHA-256，成功后将指定的一个 wheel 上传到正式 PyPI。在 Twine 的隐藏输入提示中粘贴带 `pypi-` 前缀的完整令牌。勿将令牌放入命令行、仓库或聊天。首次上传结束后立即撤销临时账号级令牌。
+3. 下面的模板会上传到正式 PyPI。填写新版本的受测文件路径和验收摘要。只有校验通过才会上传指定的一个 wheel。在 Twine 的隐藏输入提示中粘贴带 `pypi-` 前缀的完整令牌。勿将令牌放入命令行、仓库或聊天。
+4. 确认上传成功后，在 [API tokens](https://pypi.org/manage/account/#api-tokens) 按名称和最近使用时间找到临时令牌，依次点击 **Options → Remove token → Remove API token**。按提示完成验证，刷新后确认临时令牌已从列表消失。
 
 ```bash
-wheel=dist/pypi-candidate/kopidb-0.2.0-cp313-cp313-macosx_15_0_arm64.whl
-expected=4c5f05606d41cacfc3a35e8c34b7ccc42b62b7b0b4f9b7813c8b832668ed1f96
+wheel='<新版本的受测 wheel 路径>'
+expected='<发布前记录的 SHA-256>'
 printf '%s  %s\n' "$expected" "$wheel" | shasum -a 256 -c - &&
   .cache/pypi-tools/bin/python -m twine upload --verbose --repository-url https://upload.pypi.org/legacy/ "$wheel"
 ```
@@ -247,6 +248,16 @@ printf '%s  %s\n' "$expected" "$wheel" | shasum -a 256 -c - &&
 
 ### 3. ✅ 复核公开安装
 
-核对 PyPI 上的项目归属、版本、文件名、平台和 SHA-256。下载该文件并与 GitHub 附件逐字节比较，发现差异立即停止。在仓库外的干净虚拟环境中使用官方索引按包名安装，关闭缓存并检查 pip 安装报告。确认来源和版本符合预期后，再运行 SDK 测试、双语首页示例及重开检查。全部通过后切换首页的安装命令和版本徽章，并保留 GitHub 直链与离线步骤。
+核对 PyPI 项目归属及[版本接口](https://pypi.org/pypi/kopidb/0.2.0/json)中的文件名、平台和 SHA-256。分别下载 PyPI 与 GitHub 的同名文件，用 `cmp` 比较文件内容。发现差异立即停止。
+
+将 [SDK 测试](../sdk/test_sdk.py) 复制到仓库外的空目录。进入该目录，用全新的虚拟环境验证用户按包名安装的结果。
+
+```bash
+python3.13 -m venv .venv
+PIP_CONFIG_FILE=/dev/null .venv/bin/python -I -m pip --isolated install \
+  --index-url https://pypi.org/simple --no-cache-dir --report report.json kopidb
+```
+
+核对 `report.json` 中的版本、下载地址和 SHA-256，确认来自 PyPI，且与本次受测文件相同。再执行 `.venv/bin/python -I test_sdk.py -v`，运行双语首页示例并重开数据库核对数据。全部通过后更新首页的安装命令和版本徽章，在使用手册中保留 GitHub 直链与离线步骤。
 
 [使用手册](usage.md#download-and-use) · [包内说明](../packaging/cpp/README.md) · [返回项目首页](../README.md#tools-and-docs)

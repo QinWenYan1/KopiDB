@@ -2,6 +2,8 @@
 
 ## Python SDK 首次发布到 PyPI · 2026-12-18
 
+**[0.2.0 已发布](https://pypi.org/project/kopidb/0.2.0/)**　已通过官方索引按包名安装及回归验证。仅剩 3.1 中临时令牌的撤销确认。无需重新上传。
+
 **目标**　在支持的 Apple Silicon Mac 的标准 arm64 CPython 3.13 虚拟环境中，使用者从官方 PyPI 执行 `pip install kopidb` 即可运行首页示例。
 
 **补发方案**　保留 [GitHub v0.2.0](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.2.0) 原始四个附件。因[平台标签问题 A27](AUDIT.md#a27)，在原 Release 中增加 15.0 目标的 wheel 与校验文件。正文推荐新包，18.0 包保留供旧链接使用，PyPI 只上传同一份 15.0 文件。
@@ -16,8 +18,8 @@
 | --- | --- | --- | --- |
 | ① 发布准备 | 核对包名、已有 wheel 及独立环境中的测试 | 已查公开索引，包与 GitHub 一致，25 项 SDK 测试通过 | 已完成 |
 | ② 配置 PyPI | 本地准备 Twine，维护者完成账号及令牌设置 | 已验证邮箱、启用双重验证并备妥临时令牌 | 已完成 |
-| ③ 正式发布 | 补发 GitHub 附件，上传相同 wheel 到 PyPI，再按包名安装 | 两端文件和安装来源一致，线上安装后通过 25 项测试及双语示例 | 3.1 GitHub 已验收，待维护者上传 PyPI |
-| ④ 文档收尾 | 切换双语首页，保留 GitHub 安装方式，记录发布流程 | 首页命令可复制运行，徽章、手册、维护说明及发布记录一致 | 待线上验收 |
+| ③ 正式发布 | 补发 GitHub 附件，上传相同 wheel 到 PyPI，再按包名安装 | 两端文件和安装来源一致，线上安装后通过 25 项测试及双语示例 | 线上验收已通过，待确认令牌撤销 |
+| ④ 文档收尾 | 切换双语首页，保留 GitHub 安装方式，记录发布流程 | 首页命令可复制运行，徽章、手册、维护说明及发布记录一致 | 已完成 |
 
 <!-- plan-progress: Python SDK 首次发布到 PyPI -->
 
@@ -34,18 +36,27 @@
 
 ### ③ 正式发布
 
-- [ ] **3.1** 维护者编辑原 Release，添加 `dist/pypi-candidate/` 下的两个文件，正文采用 `dist/RELEASE_NOTES-v0.2.0-macos15.md`。助手复核六个附件、下载表与两个新增文件。确认一致后，维护者按[手动发布步骤](../docs/packaging.md#pypi-publish)只上传该 wheel 到 PyPI，随后撤销临时令牌。若包名被拒或文件已存在，停止并核实归属及发布状态。
-- [ ] **3.2** 复核 PyPI 项目页和版本接口。确认文件名、平台、版本、大小与 SHA-256，再独立下载并比对实际字节。出现任何差异先停止安装，保留证据。
-- [ ] **3.3** 在仓库外新建标准 CPython 3.13 虚拟环境，仅使用官方 PyPI、禁用缓存，按包名安装。核对安装报告中的下载 URL、摘要、安装路径及版本。验证 CRUD、事务提交和回滚、持久化、双语首页示例及 25 项 SDK 测试。
+- [ ] **3.1** GitHub 六个附件和下载表已验收，维护者上传 PyPI 收到 HTTP 200。剩余步骤为维护者在 [PyPI 账号设置](https://pypi.org/manage/account/#api-tokens) 撤销首次发布的临时令牌并确认。
+- [x] **3.2** 复核 PyPI 项目和版本接口。确认文件名、平台、版本、大小与 SHA-256，再独立下载并比对实际字节。
+- [x] **3.3** 在仓库外新建标准 CPython 3.13 虚拟环境，仅使用官方 PyPI、禁用缓存，按包名安装。核对安装报告中的下载 URL、摘要、安装路径及版本。验证 CRUD、事务提交和回滚、持久化、双语首页示例及 25 项 SDK 测试。
 
 ### ④ 文档收尾
 
-- [ ] **4.1** 线上验收通过后同步[中文首页](../README.md#python-sdk)和[英文首页](../README.en.md#python-sdk)，添加 PyPI 版本徽章，将快速安装改为 `pip install kopidb`，保留平台限制。
-- [ ] **4.2** 更新[使用手册](../docs/usage.md#python-install)，保留 GitHub 直链、校验及离线安装。复核[打包与发布说明](../docs/packaging.md#pypi-publish)和文档链接，记录实际发布结果，更新 STATE。
+- [x] **4.1** 线上验收通过后同步[中文首页](../README.md#python-sdk)和[英文首页](../README.en.md#python-sdk)，添加 PyPI 版本徽章，将快速安装改为 `pip install kopidb`，保留平台限制。
+- [x] **4.2** 更新[使用手册](../docs/usage.md#python-install)，保留 GitHub 直链、校验及离线安装。复核[打包与发布说明](../docs/packaging.md#pypi-publish)和文档链接，记录实际发布结果，更新 STATE。
 
 <!-- /plan-progress -->
 
 ## 执行记录
+
+2026-12-18 **PyPI 发布及线上验收通过。** 维护者使用 Twine 和 API Token 上传成功。临时账号级令牌由维护者在 PyPI 撤销，公开接口无法确认该操作。
+
+- [PyPI 版本接口](https://pypi.org/pypi/kopidb/0.2.0/json) 和 [安装索引](https://pypi.org/simple/kopidb/) 均列出同一份 15.0 wheel。分别从 PyPI 和 GitHub 重新下载，`cmp` 确认两端与本地文件逐字节相同，大小和 SHA-256 均符合上方记录。项目网页返回浏览器验证页，未检查页面排版。
+- 使用标准 CPython 3.13.1、macOS 27.2 arm64，在仓库外空虚拟环境中禁用缓存，仅指定官方索引并执行 `pip install kopidb`。pip 24.3.1 的安装报告确认下载来自 `files.pythonhosted.org`，版本 0.2.0，摘要一致，安装路径属于新环境，`pip check` 通过。
+- 对线上安装的包运行 `python -I test_sdk.py -v`，25/25 通过。双语首页的基础示例、事务示例和跨进程重开共 4 组通过。使用手册的 3 段 Python 示例均运行成功。
+- 双语首页、使用手册、打包说明的 116 个本地链接检查通过。24 段命令通过 Bash 和 Zsh 语法检查。[徽章](https://img.shields.io/pypi/v/kopidb.svg) 实际返回 v0.2.0。保留 GitHub 校验直链及离线安装。
+
+### 发布前记录
 
 2026-12-18 **3.1 GitHub 补发通过。** [v0.2.0 发布页](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.2.0) 的正文与本地新版说明一致。六个附件的 SHA-256 与本地逐一匹配，原四个文件保留。Python 下载表指向 15.0 wheel 和校验文件。已从公开直链重新下载两份新增附件，均与候选文件逐字节一致，`shasum -a 256 -c` 与平台检查通过。
 

@@ -6,7 +6,7 @@
 
 [简体中文](README.md) | **English**
 
-[![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](https://isocpp.org/wiki/faq/cpp20) [![SDK](https://img.shields.io/badge/SDK-macOS_arm64-lightgrey.svg)](https://github.com/QinWenYan1/KopiDB/releases) [![Build](https://img.shields.io/badge/build-Xmake-green.svg)](https://xmake.io)
+[![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](https://isocpp.org/wiki/faq/cpp20) [![PyPI version](https://img.shields.io/pypi/v/kopidb.svg)](https://pypi.org/project/kopidb/) [![SDK](https://img.shields.io/badge/SDK-macOS_arm64-lightgrey.svg)](https://github.com/QinWenYan1/KopiDB/releases) [![Build](https://img.shields.io/badge/build-Xmake-green.svg)](https://xmake.io)
 
 KopiDB is an **embedded LSM-tree key-value database in C++20**, built for learning and experimentation on the [tiny-lsm](https://github.com/Vanilla-Beauty/tiny-lsm) code framework and labs. Applications access data through its library interface, without running a separate server.
 
@@ -28,10 +28,10 @@ KopiDB is an **embedded LSM-tree key-value database in C++20**, built for learni
 
 ## 🐍 Python Quick Start
 
-On **Apple Silicon (macOS 15.0+)**, activate a [standard arm64 CPython 3.13 virtual environment](docs/usage.md#python-install). One command downloads, verifies, and installs v0.2.0 from GitHub.
+On **Apple Silicon (macOS 15.0+)**, activate a [standard arm64 CPython 3.13 virtual environment](docs/usage.md#python-install) and install from [PyPI](https://pypi.org/project/kopidb/). The package includes the database engine.
 
 ```bash
-python -m pip install "https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-cp313-cp313-macosx_15_0_arm64.whl#sha256=4c5f05606d41cacfc3a35e8c34b7ccc42b62b7b0b4f9b7813c8b832668ed1f96"
+pip install kopidb
 ```
 
 Save this as `demo.py` and run `python demo.py`. It prints `Alice`.
@@ -46,7 +46,7 @@ db.put("name", "Bob")
 db.remove("name")
 ```
 
-[Offline installation](docs/usage.md#python-offline) · [Text, bytes, and batches](docs/usage.md#python-data) · [Automatic commit and rollback](docs/usage.md#python-transactions) (Chinese)
+[Other installation options](docs/usage.md#python-github) · [Text, bytes, and batches](docs/usage.md#python-data) · [Automatic commit and rollback](docs/usage.md#python-transactions) (Chinese)
 
 <a id="build-and-test"></a>
 <a id="download-and-use"></a>
