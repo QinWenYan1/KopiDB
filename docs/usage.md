@@ -24,7 +24,7 @@
 
 ## 🐍 Python 使用方法
 
-v0.2.0 的预编译包已包含数据库引擎，适用于 Apple Silicon Mac（macOS 18.0 及以上）和标准 arm64 CPython 3.13。在线和离线安装任选一种。
+v0.2.0 的预编译包已包含数据库引擎，面向 Apple Silicon Mac 和标准 arm64 CPython 3.13。在线和离线安装任选一种。在发布页手动下载时，请选择文件名包含 `macosx_15_0_arm64` 的 wheel。15.0 是最低部署目标，实际测试环境为 macOS 27.2。
 
 > [v0.1.0 的 wheel](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.1.0) 与发布的校验值不一致，请勿安装该附件。
 
@@ -42,7 +42,7 @@ source .venv/bin/activate
 从 GitHub 直接安装 v0.2.0 时，请保留完整链接。末尾的 `#sha256=…` 让 pip 在安装前核对下载内容。
 
 ```bash
-python -m pip install "https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl#sha256=076d3834950aa96b3c7a3dd9f0cd79a1b367e177eb10b695671905f7e0bc2ce0"
+python -m pip install "https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-cp313-cp313-macosx_15_0_arm64.whl#sha256=4c5f05606d41cacfc3a35e8c34b7ccc42b62b7b0b4f9b7813c8b832668ed1f96"
 ```
 
 将[首页示例](../README.md#python-sdk)保存为 `demo.py`，运行 `python demo.py`，确认输出 `Alice`。
@@ -51,12 +51,12 @@ python -m pip install "https://github.com/QinWenYan1/KopiDB/releases/download/v0
 
 ### 📦 离线安装
 
-将 [v0.2.0 wheel](https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl) 和 [SHA-256 文件](https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl.sha256) 拷贝到目标机器的同一目录。在该目录中执行以下命令，校验通过后会创建虚拟环境并从本地安装。
+将 [v0.2.0 wheel](https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-cp313-cp313-macosx_15_0_arm64.whl) 和 [SHA-256 文件](https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-cp313-cp313-macosx_15_0_arm64.whl.sha256) 拷贝到目标机器的同一目录。在该目录中执行以下命令，校验通过后会创建虚拟环境并从本地安装。
 
 ```bash
-shasum -a 256 -c kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl.sha256 &&
+shasum -a 256 -c kopidb-0.2.0-cp313-cp313-macosx_15_0_arm64.whl.sha256 &&
   python3.13 -m venv .venv &&
-  .venv/bin/python -m pip install --no-index --no-deps ./kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl
+  .venv/bin/python -m pip install --no-index --no-deps ./kopidb-0.2.0-cp313-cp313-macosx_15_0_arm64.whl
 ```
 
 用 `.venv/bin/python demo.py` 运行[首页示例](../README.md#python-sdk)。

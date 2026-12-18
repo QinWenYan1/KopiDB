@@ -28,10 +28,10 @@ KopiDB is an **embedded LSM-tree key-value database in C++20**, built for learni
 
 ## 🐍 Python Quick Start
 
-On **Apple Silicon (macOS 18.0+)**, activate a [standard arm64 CPython 3.13 virtual environment](docs/usage.md#python-install). One command downloads, verifies, and installs v0.2.0 from GitHub.
+On **Apple Silicon (macOS 15.0+)**, activate a [standard arm64 CPython 3.13 virtual environment](docs/usage.md#python-install). One command downloads, verifies, and installs v0.2.0 from GitHub.
 
 ```bash
-python -m pip install "https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl#sha256=076d3834950aa96b3c7a3dd9f0cd79a1b367e177eb10b695671905f7e0bc2ce0"
+python -m pip install "https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-cp313-cp313-macosx_15_0_arm64.whl#sha256=4c5f05606d41cacfc3a35e8c34b7ccc42b62b7b0b4f9b7813c8b832668ed1f96"
 ```
 
 Save this as `demo.py` and run `python demo.py`. It prints `Alice`.

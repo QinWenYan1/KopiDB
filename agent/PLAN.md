@@ -7,7 +7,7 @@
 **补发方案**　保留 [GitHub v0.2.0](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.2.0) 原始四个附件。因[平台标签问题 A27](AUDIT.md#a27)，在原 Release 中增加 15.0 目标的 wheel 与校验文件。正文推荐新包，18.0 包保留供旧链接使用，PyPI 只上传同一份 15.0 文件。
 
 - 原包 `dist/v0.2.0/kopidb-0.2.0-cp313-cp313-macosx_18_0_arm64.whl` 仅作历史对照，SHA-256 为 `076d3834950aa96b3c7a3dd9f0cd79a1b367e177eb10b695671905f7e0bc2ce0`。
-- 本地候选 `dist/pypi-candidate/kopidb-0.2.0-cp313-cp313-macosx_15_0_arm64.whl`，共 631625 字节，SHA-256 为 `4c5f05606d41cacfc3a35e8c34b7ccc42b62b7b0b4f9b7813c8b832668ed1f96`。未上传。
+- [GitHub 已验证的新包](https://github.com/QinWenYan1/KopiDB/releases/download/v0.2.0/kopidb-0.2.0-cp313-cp313-macosx_15_0_arm64.whl) 对应本机 `dist/pypi-candidate/kopidb-0.2.0-cp313-cp313-macosx_15_0_arm64.whl`，共 631625 字节，SHA-256 为 `4c5f05606d41cacfc3a35e8c34b7ccc42b62b7b0b4f9b7813c8b832668ed1f96`。
 - [上一轮 SDK 联合发布计划与验收证据（33/33）](https://github.com/QinWenYan1/KopiDB/blob/614b194657db750ca41a2c6a3971ccfbf1fe79c0/agent/PLAN.md#执行记录) · [本轮分工与后续安排](STATE.md#next-work)
 
 **分工**　助手准备环境、检查产物、复核公开下载及维护文档。维护者自行管理 PyPI 账号和凭据，在本机执行上传及 Git 操作。预计 20～40 分钟，取决于账号准备、网络和包名审核情况。
@@ -16,7 +16,7 @@
 | --- | --- | --- | --- |
 | ① 发布准备 | 核对包名、已有 wheel 及独立环境中的测试 | 已查公开索引，包与 GitHub 一致，25 项 SDK 测试通过 | 已完成 |
 | ② 配置 PyPI | 本地准备 Twine，维护者完成账号及令牌设置 | 已验证邮箱、启用双重验证并备妥临时令牌 | 已完成 |
-| ③ 正式发布 | 补发 GitHub 附件，上传相同 wheel 到 PyPI，再按包名安装 | 两端文件和安装来源一致，线上安装后通过 25 项测试及双语示例 | 3.1 待维护者更新 GitHub |
+| ③ 正式发布 | 补发 GitHub 附件，上传相同 wheel 到 PyPI，再按包名安装 | 两端文件和安装来源一致，线上安装后通过 25 项测试及双语示例 | 3.1 GitHub 已验收，待维护者上传 PyPI |
 | ④ 文档收尾 | 切换双语首页，保留 GitHub 安装方式，记录发布流程 | 首页命令可复制运行，徽章、手册、维护说明及发布记录一致 | 待线上验收 |
 
 <!-- plan-progress: Python SDK 首次发布到 PyPI -->
@@ -46,6 +46,10 @@
 <!-- /plan-progress -->
 
 ## 执行记录
+
+2026-12-18 **3.1 GitHub 补发通过。** [v0.2.0 发布页](https://github.com/QinWenYan1/KopiDB/releases/tag/v0.2.0) 的正文与本地新版说明一致。六个附件的 SHA-256 与本地逐一匹配，原四个文件保留。Python 下载表指向 15.0 wheel 和校验文件。已从公开直链重新下载两份新增附件，均与候选文件逐字节一致，`shasum -a 256 -c` 与平台检查通过。
+
+发布页离线安装命令、独立环境的 25/25 项 SDK 测试、中英文首页和发布页示例的重开检查通过。另在新环境用带 SHA-256 的 GitHub 直链通过 pip 在线安装，核对来源、版本 0.2.0 和读写结果。双语首页及手册已指向 15.0 包，C++ 入口不变。本次复核时 PyPI 项目 JSON 仍返回 404，按包名安装尚未验收。
 
 2026-12-18 **3.1 本地修正已验证，待补发。** [C++ 打包脚本](../scripts/package_cpp.sh)固定 Xmake 的最低部署目标并检查二进制中的版本。[wheel 检查](../packaging/python/check_wheel.py)拒绝未核实的平台主版本。原始 18.0 包、只改文件名的副本、同时改文件名和内部标签但保留原二进制的副本均被拒绝。
 
