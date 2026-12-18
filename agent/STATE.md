@@ -16,7 +16,7 @@
 
 ## 当前进度
 
-2026-12-18 **[KopiDB 0.2.0 已发布到 PyPI](https://pypi.org/project/kopidb/0.2.0/)**。官方索引、GitHub 与本地验收的 15.0 wheel 逐字节一致，[A27](AUDIT.md#a27) 已解决。无缓存执行 `pip install kopidb` 成功，线上安装后 SDK 测试 25/25、双语首页 4 组示例及重开验证通过。详见[本轮记录](PLAN.md#执行记录)。
+2026-12-18 **[KopiDB 0.2.0 已发布到 PyPI](https://pypi.org/project/kopidb/0.2.0/)，10/10 项完成。** 官方索引、GitHub 与本地验收的 15.0 wheel 逐字节一致，[A27](AUDIT.md#a27) 已解决。无缓存执行 `pip install kopidb` 成功，线上安装后 SDK 测试 25/25、双语首页 4 组示例及重开验证通过。维护者已确认撤销临时令牌。详见[本轮记录](PLAN.md#执行记录)。
 
 **双语快速开始已简化。** [中文首页](../README.md#python-sdk) 和[英文首页](../README.en.md#python-sdk) 已添加 PyPI 版本徽章，默认从 PyPI 安装。发布包面向 Apple Silicon Mac 和标准 arm64 CPython 3.13，最低部署目标为 macOS 15.0，实测环境为 macOS 27.2。[C++ 示例](../README.md#download-and-use) 用 Apple Clang 直接链接预编译库。GitHub 校验直链、离线安装及工程配置见[使用手册](../docs/usage.md)。
 
@@ -36,9 +36,9 @@ C++ 事务内部字段已私有化，[A25](AUDIT.md#a25) 已解决。Python v0.1
 
 ## 后续事项
 
-**首次 PyPI 发布只剩维护者确认撤销临时账号级令牌。** GitHub 保留原 18.0 wheel 供旧链接使用，C++ 原发布包不变。下一次联合发布时补充 Python 项目长描述。
-
 **并发优化先做多线程基准测试。** 用户已同意先测量当前版本，再讨论无锁 SkipList 与 MemTable 的改动范围。下一轮计划需先明确基准的负载、测量指标和验收方式。完整可串行化继续无限期暂缓。
+
+**下一次联合发布时补充 Python 项目长描述。** GitHub 保留原 18.0 wheel 供旧链接使用，C++ 原发布包不变。
 
 <a id="sdk-v020"></a>
 
