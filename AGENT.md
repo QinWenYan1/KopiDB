@@ -15,6 +15,8 @@ KopiDB 是类 RocksDB 的教学级 LSM-tree KV 存储引擎（C++20），沿 [ti
 | [agent/PLAN.md](agent/PLAN.md) | 本轮任务、各阶段 TODO 和验收标准。 |
 | `agent/skills/<技能名>/SKILL.md` | 可复用的工作方法，按任务选择读取。 |
 | `docs/rocksdb/` | RocksDB 源码精读笔记，作为独立学习副线。 |
+| [docs/benchmarks.md](docs/benchmarks.md)、`docs/benchmark-*.md` | Benchmark 七课学习路线与笔记，模拟算例与历史实测分开标注。 |
+| `agent/sources/` | 学习笔记逐知识点来源核对台账（[rocksdb.md](agent/sources/rocksdb.md)、[benchmarks.md](agent/sources/benchmarks.md)），与引擎 `AUDIT.md` 隔离。 |
 | [docs/usage.md](docs/usage.md) | 用户接入、配置、完整 API 示例和事务语义。 |
 | [docs/lsm-overview.md](docs/lsm-overview.md)、[docs/optimizations.md](docs/optimizations.md) | LSM 背景资料与有测量依据的优化案例；由 README 导航进入。 |
 | [docs/coverage.md](docs/coverage.md)、[docs/Sst_visualize_tool.md](docs/Sst_visualize_tool.md) | 手动开发工具的使用方法和适用范围。 |
@@ -88,7 +90,21 @@ xmake project -k compile_commands  # 生成 clangd 编译数据库
 - snake_case，2 空格缩进，K&R 大括号；保留公开接口及既定拼写，如 `tranc_id`、`preffix`。
 - 保留已有 spdlog 埋点，解释逻辑时重点说明为什么需要该判断。
 
-## RocksDB 笔记约定
+## 学习笔记约定（RocksDB 与 Benchmark）
+
+以下技能仅在处理 `docs/rocksdb/` 和 `docs/benchmark-*.md`（含课程索引 `docs/benchmarks.md`）时按需读取，与 Lab 代码工程技能独立。
+
+| 笔记专用技能 | 使用时机 |
+| --- | --- |
+| [deliver-note](agent/skills/deliver-note/SKILL.md) | 起草、返修与交付。旧文改动逐条报批，Benchmark 新知识点在用户确认理解后写入。 |
+| [draw-note-diagram](agent/skills/draw-note-diagram/SKILL.md) | 遇到布局、拓扑、分布、并发时间轴或明确配图要求，主动绘制并目检 2× PNG。 |
+| [trace-note-sources](agent/skills/trace-note-sources/SKILL.md) | 新写或实质改写时，按知识点同步聊天来源表与对应台账。 |
+
+- Benchmark 分开标明模拟算例与 KopiDB 历史实测。实测附场景、构建模式和原始 JSON 链接，历史结果不得称为本轮重测。
+- 新笔记顶部和底部都放单行返回栏，知识点之间用 `---` 分隔。开头不加复述目录的 Mermaid 思维导图。
+- 链接文字中的代码括号与下标用反引号包住。交付前按磁盘和 Git 精确大小写检查路径、锚点与嵌套链接。
+
+### RocksDB 笔记约定
 
 - 本节仅在处理 `docs/rocksdb/` 笔记任务时适用。既有参考为 `~/Desktop/Lab/rocksdb` 的 `e6a2ee0` 版本，新增源码引用前核对实际版本。
 - 源码锚点使用包含完整 commit SHA 和行号的 GitHub 永久链接，不用 main 链接或未核实的 SHA。
