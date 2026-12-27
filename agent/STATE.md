@@ -17,7 +17,7 @@
 ## 当前进度
 > 2026-12-27 新增三项笔记技能与 `agent/sources/` 台账，仅用于 RocksDB 和 Benchmark 学习笔记，工程技能及业务代码不变。
 
-2026-12-19 **Benchmark 学习进行中。** [七课学习路线与笔记](../docs/benchmarks.md)已整理前两课。第 1 课吞吐量与延迟的练习已完成，第 2 课讲到 [P99 边界练习](../docs/benchmark-02-latency-percentiles.md#id5)。学习时按课补充笔记，历史实测与模拟算例分开标注。多线程实验尚未实施。
+2026-12-19 **Benchmark 学习进行中。** [七课学习路线与笔记](../docs/benchmarks.md)已整理前两课。第 1 课吞吐量与延迟的练习已完成，第 2 课讲到 [P99 边界练习](../docs/benchmark-02-latency-percentiles.md#id4)。学习时按课补充笔记，历史实测与模拟算例分开标注。多线程实验尚未实施。
 
 2026-12-18 **[KopiDB 0.2.0 已发布到 PyPI](https://pypi.org/project/kopidb/0.2.0/)，10/10 项完成。** 官方索引、GitHub 与本地验收的 15.0 wheel 逐字节一致，[A27](AUDIT.md#a27) 已解决。无缓存执行 `pip install kopidb` 成功，线上安装后 SDK 测试 25/25、双语首页 4 组示例及重开验证通过。维护者已确认撤销临时令牌。详见[本轮记录](PLAN.md#执行记录)。
 
