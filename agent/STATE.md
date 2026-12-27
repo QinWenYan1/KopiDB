@@ -1,6 +1,6 @@
 # KopiDB 项目状态
 
-更新于 2026-12-19。接手时先读[当前进度](#当前进度)、[后续事项](#next-work)和[全局排期与延期事项](#全局排期与延期事项)。执行清单见 [PLAN.md](PLAN.md)，问题及处理状态见 [AUDIT.md](AUDIT.md)。
+更新于 2026-12-28。接手时先读[当前进度](#当前进度)、[后续事项](#next-work)和[全局排期与延期事项](#全局排期与延期事项)。执行清单见 [PLAN.md](PLAN.md)，问题及处理状态见 [AUDIT.md](AUDIT.md)。
 
 本文件记录项目现状、已确认的设计、全局约定、验收边界和整体排期。代码与记录不一致时，先检查代码，再更新记录；不能把讨论通过的方案当作已经实现。[AUDIT.md](AUDIT.md) 是全局问题账本；[PLAN.md](PLAN.md) 只记录当前选定工作、执行顺序、TODO 与具体的验收场景。
 
@@ -17,7 +17,7 @@
 ## 当前进度
 > 2026-12-27 新增三项笔记技能与 `agent/sources/` 台账，仅用于 RocksDB 和 Benchmark 学习笔记，工程技能及业务代码不变。
 
-2026-12-19 **Benchmark 学习进行中。** [七课学习路线与笔记](../docs/benchmarks.md)已整理前两课。第 1 课吞吐量与延迟的练习已完成，第 2 课讲到 [P99 边界练习](../docs/benchmark-02-latency-percentiles.md#id4)。学习时按课补充笔记，历史实测与模拟算例分开标注。多线程实验尚未实施。
+2026-12-28 **Benchmark 学习进行中。** [课程目录](../docs/benchmarks.md)调整为性能指标、基准测试设计和 KopiDB 性能实战三课。原两篇笔记已合并为[第 1 课《性能指标》](../docs/benchmark-01-performance-metrics.md)，保留两道练习和两张配图。目前讲到[练习 2 · P99 的边界](../docs/benchmark-01-performance-metrics.md#id6)，尚未开展多线程实验。
 
 2026-12-18 **[KopiDB 0.2.0 已发布到 PyPI](https://pypi.org/project/kopidb/0.2.0/)，10/10 项完成。** 官方索引、GitHub 与本地验收的 15.0 wheel 逐字节一致，[A27](AUDIT.md#a27) 已解决。无缓存执行 `pip install kopidb` 成功，线上安装后 SDK 测试 25/25、双语首页 4 组示例及重开验证通过。维护者已确认撤销临时令牌。详见[本轮记录](PLAN.md#执行记录)。
 

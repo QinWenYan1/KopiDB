@@ -15,7 +15,7 @@ KopiDB 是类 RocksDB 的教学级 LSM-tree KV 存储引擎（C++20），沿 [ti
 | [agent/PLAN.md](agent/PLAN.md) | 本轮任务、各阶段 TODO 和验收标准。 |
 | `agent/skills/<技能名>/SKILL.md` | 可复用的工作方法，按任务选择读取。 |
 | `docs/rocksdb/` | RocksDB 源码精读笔记，作为独立学习副线。 |
-| [docs/benchmarks.md](docs/benchmarks.md)、`docs/benchmark-*.md` | Benchmark 七课学习路线与笔记，模拟算例与历史实测分开标注。 |
+| [docs/benchmarks.md](docs/benchmarks.md)、`docs/benchmark-*.md` | Benchmark 学习路线与笔记，模拟算例与历史实测分开标注。 |
 | `agent/sources/` | 学习笔记逐知识点来源核对台账（[rocksdb.md](agent/sources/rocksdb.md)、[benchmarks.md](agent/sources/benchmarks.md)），与引擎 `AUDIT.md` 隔离。 |
 | [docs/usage.md](docs/usage.md) | 用户接入、配置、完整 API 示例和事务语义。 |
 | [docs/lsm-overview.md](docs/lsm-overview.md)、[docs/optimizations.md](docs/optimizations.md) | LSM 背景资料与有测量依据的优化案例；由 README 导航进入。 |

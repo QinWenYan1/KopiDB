@@ -1,8 +1,8 @@
-# Benchmark 七课 · 逐知识点来源台账
+# Benchmark · 逐知识点来源台账
 
 [课程索引](../../docs/benchmarks.md) · [来源核对规则](../skills/trace-note-sources/SKILL.md) · [交付规则](../skills/deliver-note/SKILL.md)
 
-仅记录 `docs/benchmarks.md` 与 `docs/benchmark-*.md` 的出处、测量口径和资料疑点。已核对[第 2 课](../../docs/benchmark-02-latency-percentiles.md)的 4 个知识点，第 1 课尚未回填。
+仅记录 `docs/benchmarks.md` 与 `docs/benchmark-*.md` 的出处、测量口径和资料疑点。已核对[第 1 课《性能指标》](../../docs/benchmark-01-performance-metrics.md)的 6 个知识点。
 
 ## 核对口径
 
@@ -21,26 +21,35 @@
 
 每课按课号与核对日期分组，使用 `文件名#idN` 关联正文，聊天表和下表同源。笔记链接相对于本页写成 `../../docs/benchmark-文件名.md#idN`。同一知识点有多类证据时重复锚点分行记录。
 
-### 第 2 课 · P50、P95 与 P99
+<a id="performance-metrics"></a>
 
-2026-12-28 复核。点查计时的注意事项并入知识点 3，练习移至知识点 4。仅核对历史记录，未重跑数据库测试。
+### 第 1 课 · 性能指标
+
+2026-12-28　[返回笔记](../../docs/benchmark-01-performance-metrics.md) · [返回目录](../../docs/benchmarks.md)
+
+本次复算教学数据，核对既有 A16 文件与源码。没有重跑数据库性能测试。两个 C++ 示例按当前数据库接口编写，只展示计时范围。
 
 | 笔记及锚点 | 待证判断 | 证据类别 | 具体出处与适用条件 | 核对结果与局限 | 自绘图及依据 |
 | --- | --- | --- | --- | --- | --- |
-| [第 2 课 #id1](../../docs/benchmark-02-latency-percentiles.md#id1) | 单看均值可能遗漏尾延迟 | 公开方法论或标准定义 | [Google SRE 第 4 章，Figure 4-1 及相邻讨论](https://sre.google/sre-book/service-level-objectives/) | 通过。借用解释方法，未引用其样本值 | 无 |
-| [第 2 课 #id1](../../docs/benchmark-02-latency-percentiles.md#id1) | 平均延迟均为 3 ms，A 全部 3 ms，B 有两次 85 ms | 模拟算例（教学假设） | 各 100 次。A 的延迟之和为 100 × 3，B 为 90 × 1 + 8 × 5 + 2 × 85，均为 300 ms | 通过。延迟之和不代表并发执行一轮的用时 | [自绘延迟分布图](../../docs/images/benchmarks/latency_distribution.png) · 每次查询占相同横向长度，P 值按 #id2 计算。2160 × 1460，原图及阅读宽度目检通过 |
-| [第 2 课 #id2](../../docs/benchmark-02-latency-percentiles.md#id2) | 最近秩法用排序后第 ⌈Np/100⌉ 个观测值 | 公开方法论或标准定义 | [R Sample Quantiles，Types 之 Type 1](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/quantile.html)。样本等权，0 < p ≤ 100，概率为 p/100 | 通过。名次从 1 开始，其他算法可能插值 | 无 |
-| [第 2 课 #id2](../../docs/benchmark-02-latency-percentiles.md#id2) | B 的 P50、P95、P99、Max 为 1、5、85、85 ms | 模拟算例（教学假设） | 依 #id1 的 100 个数逐一排序。101 个等权样本的 P99 取第 100 名 | 通过。5 ms 已覆盖 98 次，覆盖率可以高于 95% | 同 #id1，按名次取值 |
-| [第 2 课 #id3](../../docs/benchmark-02-latency-percentiles.md#id3) | 至少 99% 的查询在 10 ms 内完成，仅 A 满足 | 模拟算例（教学假设） | 逐个统计延迟 ≤ 10 ms 的数量。A 为 100/100，B 为 98/100 | 通过。仅适用于本组条件 | 同 #id1，底部达标次数 |
-| [第 2 课 #id3](../../docs/benchmark-02-latency-percentiles.md#id3) | 一次单线程点查实验记录了 25 万次查询的整轮耗时和次数 | KopiDB 历史实测 | [A16 基线数据](../benchmarks/a16-point-lookup-250k.json#L51-L58) · [实验说明](../../docs/optimizations.md#aborted-versions) · [点查计时](../../test/test_compact.cpp#L701-L734)。取 `round=1`、`workload=hot`、`aborted_pct=50`，详见下方样本条件 | 通过。103.004458 ms × 1,000 ÷ 250,000 = 0.412017832 µs，四舍五入至 6 位小数。只代表该轮 | 无 |
-| [第 2 课 #id3](../../docs/benchmark-02-latency-percentiles.md#id3) | `measure_a16()` 对整组计时，无法据此还原单次 P99 | KopiDB 源码路径 | [入口](../../test/test_compact.cpp#L796-L797) · [准备与时钟](../../test/test_compact.cpp#L626-L640) · [预热、循环、均摊](../../test/test_compact.cpp#L701-L734) | 通过。第 247,500 名缺少单次耗时样本。当前函数与历史测试文件的对应函数逐行一致 | 无 |
-| [第 2 课 #id4](../../docs/benchmark-02-latency-percentiles.md#id4) | 慢查询从 1 次增加到 2 次，P99 从 1 ms 变成 1,001 ms | 模拟算例（教学假设） | 各 100 次，快请求 1 ms，慢请求 1,001 ms，按 #id2 取第 99 名 | 通过。均值为 11、21 ms，P50 均为 1 ms，最大值均为 1,001 ms | 无 |
+| [第 1 课 #id1](../../docs/benchmark-01-performance-metrics.md#id1) | 吞吐量统计单位时间内完成的工作量 | 公开方法论或标准定义 | [Google SRE 第 4 章，Indicators](https://sre.google/sre-book/service-level-objectives/) | 按每次操作或每个请求选定计数单位 | 无 |
+| [第 1 课 #id1](../../docs/benchmark-01-performance-metrics.md#id1) | 100 万次普通写入，耗时 5 秒 | 模拟算例（教学假设） | 1,000,000 ÷ 5 | 200,000 ops/s，示例包含 key 转换时间 | 无 |
+| [第 1 课 #id2](../../docs/benchmark-01-performance-metrics.md#id2) | 单次请求延迟包含调用期间的等待 | 公开方法论或标准定义 | [Google SRE 第 4 章，Indicators](https://sre.google/sre-book/service-level-objectives/) | 取调用者发出请求至收到结果的时间 | 无 |
+| [第 1 课 #id2](../../docs/benchmark-01-performance-metrics.md#id2) | 两个示例调用数据库的公开读写接口 | KopiDB 源码路径 | [`LSM::get()` 与 `LSM::put()`](../../include/lsm/engine.h#L105-L118)，提交见下 | 返回值和参数已核对。示例假设查找命中 | 无 |
+| [第 1 课 #id2](../../docs/benchmark-01-performance-metrics.md#id2) | 分步延迟相加 | 模拟算例（教学假设） | 四段不重叠，2 + 3 + 4 + 1 µs | 共 10 µs，无法从外层读钟反推分步耗时 | 无 |
+| [第 1 课 #id3](../../docs/benchmark-01-performance-metrics.md#id3) | 并发时整轮均摊耗时与平均延迟可以不同 | 模拟算例（教学假设） | 每组 60 ms，线程连续发起查询，各完成 6、12、8 次。练习中 10 线程各连续工作 10 秒 | 吞吐量为 100、200、约 133 ops/s。练习中两种耗时为 10、100 µs | [图 01](../../docs/images/benchmarks/concurrent_queries.png) · 共用 0–60 ms 线性时间轴，2160 × 1492，已目检 |
+| [第 1 课 #id4](../../docs/benchmark-01-performance-metrics.md#id4) | 均值会隐藏尾延迟 | 公开方法论或标准定义 | [Google SRE 第 4 章，图 4-1](https://sre.google/sre-book/service-level-objectives/) | 仅参考统计方法 | 无 |
+| [第 1 课 #id4](../../docs/benchmark-01-performance-metrics.md#id4) | A 和 B 平均延迟相同 | 模拟算例（教学假设） | A 为 100 × 3，B 为 90 × 1 + 8 × 5 + 2 × 85，单位为 ms | 两组延迟之和均为 300 ms，均值 3 ms | 作为图 02 的输入 |
+| [第 1 课 #id5](../../docs/benchmark-01-performance-metrics.md#id5) | 最近秩法取第 ⌈Np/100⌉ 名 | 公开方法论或标准定义 | [R Sample Quantiles，Type 1](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/quantile.html) | 等权样本、名次从 1 开始。插值算法可能得到其他数值 | 无 |
+| [第 1 课 #id5](../../docs/benchmark-01-performance-metrics.md#id5) | B 的 P50、P95、P99 分别为 1、5、85 ms | 模拟算例（教学假设） | 按第 4 节的频数排序，第 91～98 名均为 5 ms | 98% 的请求 ≤ 5 ms。101 个样本的 P99 取第 100 名 | 作为图 02 的统计依据 |
+| [第 1 课 #id6](../../docs/benchmark-01-performance-metrics.md#id6) | 在 10 ms 内完成 99% 的查询 | 模拟算例（教学假设） | 同一批 100 次查询，逐一检查延迟 ≤ 10 ms | A 100 次，B 98 次。练习中第 99 名由 1 ms 变为 1,001 ms，两组最大值均为 1,001 ms | [图 02](../../docs/images/benchmarks/latency_distribution.png) · 按次数线性绘制，2160 × 1460，沿用原图 |
+| [第 1 课 #id6](../../docs/benchmark-01-performance-metrics.md#id6) | A16 的 25 万次查询只留下整轮统计，缺少单次 P99 | KopiDB 历史实测 | [样本](../benchmarks/a16-point-lookup-250k.json#L51-L58) · [报告](../../docs/optimizations.md#aborted-versions) · [计时段](../../test/test_compact.cpp#L701-L734) | 该轮按耗时排序的第 247,500 名无法还原 | 无 |
+| [第 1 课 #id6](../../docs/benchmark-01-performance-metrics.md#id6) | 计时器包围整轮循环 | KopiDB 源码路径 | [`measure_a16()`](../../test/test_compact.cpp#L626-L740) | 预热在计时外，25 遍查询在计时内 | 无 |
 
-#### A16 样本条件与版本
+#### A16 样本范围
 
-- **历史输入**　[JSON 元数据](../benchmarks/a16-point-lookup-250k.json#L1-L17) 记录 macOS 27.2 arm64、Apple Clang 16、Release。10,000 个 key、20,000 个输入版本，每个 value 128 B。合并后单线程查 `k100002`。第 0 轮预热排除，热点 50% 回滚组有 5 轮正式记录，本例只取第 1 轮。各组预热一遍，之后每遍 10,000 次，计时 25 遍。
-- **历史引擎与测试**　引擎提交 `d243747ad4802947e660ccbc4166f3265baf41cc`。用 JSON 的 `test_sha256` 核对[当时的测试文件及计时段](https://github.com/QinWenYan1/KopiDB/blob/7a9ac66172d470ba3ae665f89d846da20d277077/test/test_compact.cpp#L540-L571)，全文摘要匹配 `e4cca346720a6ec5dfa8e05a9130c875c0e86200528834a886d67ca1309b026a`。
-- **本次源码核查**　KopiDB `260eb96f83b90b7b30fb55a10986c94247209670`。测试入口和写入分支的行号均对应该版本。[`measure_a16()`](../../test/test_compact.cpp#L626-L740) 与历史测试文件第 463–577 行一致。当前源码展示测量方法，数值来自历史 JSON。
+- [元数据](../benchmarks/a16-point-lookup-250k.json#L1-L17)记录 macOS 27.2 arm64、Apple Clang 16、Release。单线程反复查 `k100002`，10,000 个 key、20,000 个输入版本，每个 value 为 128 B。选取 `round=1`、`aborted_pct=50`、`workload=hot`。第 0 轮预热排除，取 5 个正式样本中的第 1 个。该组先预热 10,000 次，再测 25 × 10,000 次。
+- 103.004458 ms × 1,000 ÷ 250,000 ≈ 0.412018 µs/次。这个数只说明整轮均摊耗时。
+- 历史引擎提交 `d243747ad4802947e660ccbc4166f3265baf41cc`。按 JSON 的 `test_sha256` 核对[对应测试文件](https://github.com/QinWenYan1/KopiDB/blob/7a9ac66172d470ba3ae665f89d846da20d277077/test/test_compact.cpp#L540-L571)。本次静态核对的 KopiDB 提交为 `3ff5bb28e2fc287ea884e9fc39133fc7f6b6f047`。
 
 ## 资料分歧与待核对项
 
