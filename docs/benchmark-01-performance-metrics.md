@@ -2,7 +2,7 @@
 
 > 数据库每秒能完成 200 次查询。用 1 秒除以 200，得到 5 ms。为什么我每次调用 `db.get()` 却要等 10 ms？
 
-[↑ 返回 Benchmark 目录](benchmarks.md) · [跳到面试速记](#quick-review)
+[↑ 返回 Benchmark 目录](benchmarks.md) · [跳到面试速记](#quick-review) · [下一课　基准测试设计 →](benchmark-02-design.md)
 
 ---
 
@@ -223,4 +223,4 @@ B 有 90 次查询只用 1 ms，比 A 的每一次都快。假设要求「至少
 
 只凭吞吐量还不能下结论。[并发时间轴](#id3)中，① 和 ③ 都用了 60 ms，完成数从 6 次增加到 8 次，但每次查询从 10 ms 延长到 15 ms。我会在相同负载下比较单次请求的 P50、P95 和 P99，再判断用户的等待有没有缩短。
 
-[↑ 返回 Benchmark 目录](benchmarks.md) · [回到知识点总览](#overview) · [来源核对表](../agent/sources/benchmarks.md#performance-metrics)
+[↑ 返回 Benchmark 目录](benchmarks.md) · [回到知识点总览](#overview) · [来源核对表](../agent/sources/benchmarks.md#performance-metrics) · [下一课　基准测试设计 →](benchmark-02-design.md)

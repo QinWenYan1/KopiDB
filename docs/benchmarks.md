@@ -9,9 +9,11 @@
 - **处理能力**　[吞吐量](benchmark-01-performance-metrics.md#id1) · [单次请求延迟](benchmark-01-performance-metrics.md#id2) · [并发与平均延迟](benchmark-01-performance-metrics.md#id3)
 - **等待体验**　[均值的局限](benchmark-01-performance-metrics.md#id4) · [百分位数](benchmark-01-performance-metrics.md#id5) · [用指标作判断](benchmark-01-performance-metrics.md#id6)
 
-## 02　基准测试设计 (Benchmark Design)
+## [02　基准测试设计 (Benchmark Design)](benchmark-02-design.md)
 
-计划用一组读写任务，确定测试输入、线程数量和比较条件。
+- **负载模型**　[读写比例](benchmark-02-design.md#id1-1) · [访问分布](benchmark-02-design.md#id1-2) · [数据规模](benchmark-02-design.md#id1-3)
+- **多线程与扩展性**　[线程数量](benchmark-02-design.md#id2-1) · [加速比](benchmark-02-design.md#id2-2) · [锁竞争](benchmark-02-design.md#id2-3)
+- **实验设计**　[控制变量](benchmark-02-design.md#id3-1) · [预热](benchmark-02-design.md#id3-2) · [重复采样](benchmark-02-design.md#id3-3)
 
 ## 03　KopiDB 性能实战 (Benchmarking KopiDB)
 
@@ -31,4 +33,4 @@
 
 ---
 
-[回到第 1 课](benchmark-01-performance-metrics.md) · [查看出处与核对记录](../agent/sources/benchmarks.md#performance-metrics) · [↑ 返回 KopiDB 文档导航](../README.md#tools-and-docs)
+[第 1 课](benchmark-01-performance-metrics.md) · [第 2 课](benchmark-02-design.md) · [查看出处与核对记录](../agent/sources/benchmarks.md#逐课记录) · [↑ 返回 KopiDB 文档导航](../README.md#tools-and-docs)
