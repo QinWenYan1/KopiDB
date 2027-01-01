@@ -100,11 +100,12 @@ xmake project -k compile_commands  # 生成 clangd 编译数据库
 | [draw-note-diagram](agent/skills/draw-note-diagram/SKILL.md) | 遇到布局、拓扑、分布、并发时间轴或明确配图要求，主动绘制并目检 2× PNG。 |
 | [trace-note-sources](agent/skills/trace-note-sources/SKILL.md) | 新写或实质改写时，按知识点同步聊天来源表与对应台账。 |
 
-**新写或实质返修笔记时，助手必须逐项通过三道门禁。** 任一项未通过，先返修并复查，再交稿。纯导航或排版调整只核对改动范围。
+**新写或实质返修笔记时，助手必须同时通过四道门禁。** 任一项未通过，先返修并复查，再交稿。纯导航或排版调整只核对改动范围。
 
-1. [起草门禁](agent/skills/deliver-note/SKILL.md#purpose-gate)　动笔前明确全篇要解决的问题，以及每个知识点能帮助读者做出的判断。
-2. [衔接门禁](agent/skills/deliver-note/SKILL.md#continuity-gate)　逐节连读首尾，确认主线连贯。插讲前说明后面哪一步需要它，讲完回到原问题并用上它。
-3. [应用门禁](agent/skills/deliver-note/SKILL.md#application-gate)　换一个条件，验证只凭正文能否给出判断、理由和仍需的证据。
+1. [起草门禁](agent/skills/deliver-note/SKILL.md#purpose-gate)　明确每个知识点的用途。重写前盘点旧稿的优点、知识范围和必须保留的内容。
+2. [知识体系完整性门禁](agent/skills/deliver-note/SKILL.md#completeness-gate)　标题用标准中英文术语。逐节检查定义、学习意义、原理和应用，返修后对照原稿查漏。
+3. [衔接门禁](agent/skills/deliver-note/SKILL.md#continuity-gate)　先读上一篇的总结和结尾。跨篇承接写进知识点 1 的正文开头，篇内承接写进相应小节开头，不另设栏目。插讲后回到原问题。
+4. [应用门禁](agent/skills/deliver-note/SKILL.md#application-gate)　换一个条件，验证只凭正文能否给出判断、理由和仍需的证据。
 
 - Benchmark 分开标明模拟算例与 KopiDB 历史实测。实测附场景、构建模式和原始 JSON 链接，历史结果不得称为本轮重测。
 - 新笔记顶部和底部都放单行返回栏，知识点之间用 `---` 分隔。开头不加复述目录的 Mermaid 思维导图。
