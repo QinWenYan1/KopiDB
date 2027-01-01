@@ -55,16 +55,17 @@
 
 ### 第 2 课 · 基准测试设计
 
-2026-12-30　[返回笔记](../../docs/benchmark-02-design.md) · [返回目录](../../docs/benchmarks.md)
+2027-01-01　[返回笔记](../../docs/benchmark-02-design.md) · [返回目录](../../docs/benchmarks.md)
 
-核对 KopiDB `0f71723c446c3a3da60efd2d6dd67642f9c4c383` 的配置和调用路径。两张图、五轮吞吐量、读写任务和数据规模均为模拟算例，本课未运行多线程性能实验。
+核对 KopiDB `c88498c81ba0d76f80f0ad626a09a8efd18f4a51` 的配置和调用路径。本次以 4 线程与 8 线程对照实验串联三节，增补缓存顺序、预热与固定总量的算例。两张图与全部性能数字均为模拟算例，未运行新的数据库性能实验。
 
 | 笔记及锚点 | 待证判断 | 证据类别 | 具体出处与适用条件 | 核对结果与局限 | 自绘图及依据 |
 | --- | --- | --- | --- | --- | --- |
 | [第 2 课 #id1](../../docs/benchmark-02-design.md#id1) | 负载需交代操作比例、选取记录的方式和数据规模 | 公开方法论或标准定义 | [YCSB Core Properties](https://github.com/brianfrankcooper/YCSB/wiki/Core-Properties) 的 recordcount、operationcount、fieldlength、readproportion、updateproportion、requestdistribution，与[负载示例](https://github.com/brianfrankcooper/YCSB/wiki/Core-Workloads) | 已核对。课堂选用 90/10 等自定义配比，不代表执行了 YCSB | 无 |
 | [1.1](../../docs/benchmark-02-design.md#id1-1) | 固定操作数，混合 P95 可能落在写请求上 | 模拟算例（教学假设） | 每组 GET 与 PUT 共 100 万次。小例中 90 次读均快于 10 次写，按[最近秩法](../../docs/benchmark-01-performance-metrics.md#id5)取第 95 名 | 已复算。第 95 名属于写入，不能推断读 P95 | 无 |
 | [1.2](../../docs/benchmark-02-design.md#id1-2) | 请求顺序与选取概率可以分别控制 | 模拟算例（教学假设） | 10 个 key、400 次读。均匀时每个期望 40 次。热点组 2 个 key 各 160 次，其他 8 个各 10 次 | 已复算，两组期望次数之和均为 400。随机访问的实际频数会波动 | [自绘访问分布](../../docs/images/benchmarks/key_access_distribution.png) · 两图同一纵轴，按期望次数线性绘制，2160 × 1480，已目检 |
-| [1.3](../../docs/benchmark-02-design.md#id1-3) | 记录数相同，初始数据量可以相差很大 | 模拟算例（教学假设） | 按字节算出 100,000 × (16 + value 长度)，再除以 1,048,576 换算为 MiB，四舍五入到一位小数 | 13.7 与 99.2 MiB。未含历史版本、节点和索引，无法推算精确刷盘时刻 | 无 |
+| [1.2](../../docs/benchmark-02-design.md#id1-2) | 访问次数相同，顺序改变也会影响命中率 | 模拟算例（教学假设） | A、B 分属两块，缓存初始为空且仅容一块，每次未命中都载入所需块 | A A B B 命中 2/4，A B A B 命中 0/4。仅适用于这些条件，未测 KopiDB 的缓存 | 无 |
+| [1.3](../../docs/benchmark-02-design.md#id1-3) | 记录数相同，初始数据量可以相差很大 | 模拟算例（教学假设） | 按字节算出 100,000 × (16 + value 长度)，再除以 1,048,576 换算为 MiB，四舍五入到一位小数 | 初始为 13.7 与 99.2 MiB。每次更新 144 B，100 万次累计约 137.3 MiB。未含历史版本、节点和索引，无法推算精确刷盘时刻 | 无 |
 | [1.3](../../docs/benchmark-02-design.md#id1-3) | 单表冻结和总量触发刷盘各有条件 | KopiDB 源码路径 | [配置](../../config.toml#L5-L9)与[加载](../../src/config/config.cpp#L71-L76) · [`MemTable::put()`](../../src/memtable/memtable.cpp#L44-L60) · [`LSMEngine::put()`](../../src/lsm/engine.cpp#L314-L326) | 该配置为单表 4 MiB、总量 64 MiB。运行时另核对加载的配置 | 无 |
 | [第 2 课 #id2](../../docs/benchmark-02-design.md#id2) | 固定总任务量，比较不同并发度的加速比 | 公开方法论或标准定义 | [HPC Wiki · Scaling](https://hpc-wiki.info/hpc/Scaling) 的 Strong Scaling 与加速比定义 · [Google Benchmark · Multithreaded Benchmarks](https://google.github.io/benchmark/user_guide.html#multithreaded-benchmarks) | 本课按工作线程数分组，统一起跑。固定工作量时，单线程耗时 ÷ 多线程耗时 = 多线程吞吐量 ÷ 单线程吞吐量 | 无 |
 | [2.1](../../docs/benchmark-02-design.md#id2-1) | 各组固定总请求数，均分到每个线程 | 模拟算例（教学假设） | 100 万次分别除以 1、2、4、8、16 个线程 | 已复算。各组线程数乘以每线程任务数均为 100 万 | 无 |
@@ -74,7 +75,9 @@
 | [第 2 课 #id3](../../docs/benchmark-02-design.md#id3) | 预热、交替安排和重复采样有助于判断波动 | 公开方法论或标准定义 | [Google Benchmark User Guide](https://google.github.io/benchmark/user_guide.html) 的 Runtime and Reporting Considerations、Random Interleaving 和 Reporting Statistics | 已核对。冷启动与重复访问的测量目标不同，5 轮仅为算例 | 无 |
 | [3.1](../../docs/benchmark-02-design.md#id3-1) | 对比线程数时固定输入和计时边界 | 公开方法论或标准定义 | [HPC Wiki · Strong Scaling](https://hpc-wiki.info/hpc/Scaling) · [Google Benchmark 的准备与清理](https://google.github.io/benchmark/user_guide.html) | 同一初始库、请求列表、独立副本为本课选取的控制办法，无法固定线程调度 | 无 |
 | [3.2](../../docs/benchmark-02-design.md#id3-2) | 预热读与正式计时分开，写入会改变初始状态 | KopiDB 源码路径 | [点查预热及计时](../../test/test_compact.cpp#L714-L729) · [`LSMEngine::put()`](../../src/lsm/engine.cpp#L314-L326) | 仓库点查在读钟前预热一遍。单独用副本预热写入是课堂建议，未执行实验 | 无 |
+| [3.2](../../docs/benchmark-02-design.md#id3-2) | 计时前的访问会影响正式结果 | 模拟算例（教学假设） | 沿用 1.2 的单块缓存，先查 A，再从 A A B B 开始计数 | 前两次 A 和第二次 B 命中，3/4。预热那次不计入分母 | 无 |
 | [3.3](../../docs/benchmark-02-design.md#id3-3) | 单轮比较和多轮中位数可以方向相反 | 模拟算例（教学假设） | 4 线程为 29、30、31、30、30，8 线程为 28、34、27、29、28，单位万 ops/s。以 4 线程为分母 | 第 2 轮 +13.3%，中位数 −6.7%。两组范围重叠，不推断统计显著性 | 对应图中 4 和 8 线程的两个模拟点 |
+| [3.3 练习](../../docs/benchmark-02-design.md#id3-3) | 固定每线程任务量会改变整组累计写入量 | 模拟算例（教学假设） | 每次写 16 B 的 key 与 128 B 的 value。每线程 10 万次，分别乘以 4 和 8，除以 1,048,576 换算成 MiB | 54.9 与 109.9 MiB 是累计原始字节量，不能推算峰值内存或刷盘次数。重测时 4 × 20 万与 8 × 10 万均为 80 万次 | 无 |
 
 ## 资料分歧与待核对项
 
